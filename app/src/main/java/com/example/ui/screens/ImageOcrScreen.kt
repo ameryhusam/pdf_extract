@@ -114,7 +114,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("استخراج النصوص والتشكيل من الصور") },
+                title = { Text("استخراج النصوص من الصور محلياً") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
