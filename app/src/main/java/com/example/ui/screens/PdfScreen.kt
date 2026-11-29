@@ -440,7 +440,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isLocalMode) "تلخيص (AI فقط)" else "تلخيص شامل")
+                            Text("التلخيص غير متاح في الوضع المحلي")
                         }
                     }
 
