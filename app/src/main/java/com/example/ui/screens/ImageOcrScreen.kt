@@ -241,7 +241,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                     ) {
                         Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("شرح وتحليل")
+                        Text("الشرح (غير متاح محلياً)")
                     }
 
                     Button(
@@ -252,7 +252,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                     ) {
                         Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("ترجمة النص")
+                        Text("الترجمة (غير متاحة محلياً)")
                     }
                 }
             }
