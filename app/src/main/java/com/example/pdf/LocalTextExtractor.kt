@@ -5,10 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
-import com.google.android.gms.tasks.Task
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -16,41 +12,14 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOut
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.text.Normalizer
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 private const val TAG = "LocalTextExtractor"
 
 fun interface LocalImageOcrEngine {
-    suspend fun recognizeText(bitmap: Bitmap): String
-}
-
-class MlKitLocalImageOcrEngine : LocalImageOcrEngine {
-    private val recognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
-
-    override suspend fun recognizeText(bitmap: Bitmap): String {
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val visionText = recognizer.process(image).awaitTask()
-        return visionText.text.trim()
-    }
-}
-
-private suspend fun <T> Task<T>.awaitTask(): T = suspendCancellableCoroutine { continuation ->
-    addOnSuccessListener { result ->
-        if (continuation.isActive) continuation.resume(result)
-    }
-    addOnFailureListener { exception ->
-        if (continuation.isActive) continuation.resumeWithException(exception)
-    }
-    addOnCanceledListener {
-        continuation.cancel()
-    }
+    suspend fun recognizeText(context: Context, bitmap: Bitmap): String
 }
 
 data class LocalPageExtractionResult(
@@ -67,7 +36,7 @@ data class LocalImageOcrResult(
 
 class LocalTextExtractor(
     private val pdfRepository: LocalPdfRepository = LocalPdfRepository(),
-    private val imageOcrEngine: LocalImageOcrEngine = MlKitLocalImageOcrEngine(),
+    private val imageOcrEngine: LocalImageOcrEngine = TesseractLocalImageOcrEngine(),
     private val pageRenderer: suspend (Context, Uri, Int, Int) -> Bitmap? = { ctx, u, pageIdx, width ->
         pdfRepository.renderPdfPage(ctx, u, pageIdx, width)
     }
@@ -136,7 +105,7 @@ class LocalTextExtractor(
                         )
                         val ocrText = if (bitmap != null) {
                             try {
-                                normalizeExtractedPdfText(imageOcrEngine.recognizeText(bitmap))
+                                normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
                             } catch (e: Exception) {
                                 Log.w(TAG, "Local OCR failed on page $pageNumber: ${e.message}")
                                 ""
@@ -208,7 +177,28 @@ class LocalTextExtractor(
                     coroutineContext.ensureActive()
                     stripper.startPage = pageNum
                     stripper.endPage = pageNum
-                    val text = normalizeExtractedPdfText(runCatching { stripper.getText(document) }.getOrDefault(""))
+                    val embeddedText = normalizeExtractedPdfText(
+                        runCatching { stripper.getText(document) }.getOrDefault("")
+                    )
+                    val text = if (embeddedText.isNotBlank()) {
+                        embeddedText
+                    } else {
+                        val bitmap = runCatching {
+                            pageRenderer(context, uri, pageNum - 1, 1600)
+                        }.getOrNull()
+                        if (bitmap == null) {
+                            ""
+                        } else {
+                            try {
+                                normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Local OCR failed while scanning TOC page $pageNum: ${e.message}")
+                                ""
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        }
+                    }
                     if (text.isBlank()) continue
 
                     text.lineSequence()
@@ -245,7 +235,7 @@ class LocalTextExtractor(
                 LocalImageOcrResult(text = recognized, hasDetectedText = true)
             } else {
                 LocalImageOcrResult(
-                    text = "لم يتم اكتشاف نص إنجليزي/لاتيني واضح في هذه الصورة.\n\nملاحظة: محرك التعرف الضوئي المحلي (ML Kit) بدون إنترنت يدعم النصوص الإنجليزية والأحرف اللاتينية فقط؛ لقراءة النصوص العربية المصوّرة وإضافة التشكيل نحتاج إلى محرك OCR عربي محلي، وهو غير مضاف حالياً.",
+                    text = "لم يتم اكتشاف نص عربي أو إنجليزي واضح في هذه الصورة. تأكد من وضوح الصورة واتجاهها وجودة الإضاءة.",
                     hasDetectedText = false
                 )
             }
@@ -336,13 +326,13 @@ class LocalTextExtractor(
             if (results.isEmpty()) return ""
             val nonEmpty = results.filter { !it.isEmpty && it.text.isNotBlank() }
             if (nonEmpty.isEmpty()) {
-                return "لم يُعثر على طبقة نصية رقمية أو نص إنجليزي مقروء في هذه الصفحات (قد تكون صفحات عربية مصوّرة بالكامل).\n\nتلميح: يدعم الاستخراج المحلي النصوص العربية والإنجليزية في ملفات PDF النصية، والنصوص الإنجليزية في الصفحات المصوّرة. الصفحات العربية المصوّرة تحتاج إلى محرك OCR عربي محلي غير مضاف في هذه المرحلة."
+                return "لم يُعثر على نص عربي أو إنجليزي قابل للقراءة في هذه الصفحات. قد تكون جودة المسح أو دقة الصورة منخفضة."
             }
             return buildString {
                 results.forEach { page ->
                     appendLine("--- صفحة ${page.pageNumber} ---")
                     if (page.isEmpty || page.text.isBlank()) {
-                        appendLine("[صفحة مصوّرة بدون نص إنجليزي/رقمي مقروء محلياً]")
+                        appendLine("[لم يتمكن OCR المحلي من قراءة نص واضح في هذه الصفحة المصوّرة]")
                     } else {
                         appendLine(page.text)
                     }
