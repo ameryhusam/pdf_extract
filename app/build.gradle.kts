@@ -66,6 +66,83 @@ android {
   }
 }
 
+
+// Tesseract OCR language data is embedded in the APK as generated assets.
+// Downloads are pinned to an immutable upstream Git commit and verified using Git blob SHA-1.
+val tesseractAssetsDir = layout.buildDirectory.dir("generated/tesseractAssets")
+val tesseractModels = listOf(
+  Triple(
+    "ara.traineddata",
+    1_432_056L,
+    "c8d129c67821c1592cac46836686b057ecc203dc"
+  ),
+  Triple(
+    "eng.traineddata",
+    4_113_088L,
+    "bbef4675053b5b468cdb477053e28b1c698ba08e"
+  )
+)
+val tesseractModelCommit = "65727574dfcd264acbb0c3e07860e4e9e9b22185"
+
+val downloadTesseractModels by tasks.registering {
+  val generatedAssets = tesseractAssetsDir.get().asFile
+  outputs.dir(generatedAssets)
+  outputs.upToDateWhen { false }
+
+  doLast {
+    val tessdataDir = generatedAssets.resolve("tessdata")
+    check(tessdataDir.mkdirs() || tessdataDir.isDirectory) {
+      "Unable to create generated Tesseract tessdata directory: $tessdataDir"
+    }
+
+    fun gitBlobSha1(file: java.io.File): String {
+      val digest = java.security.MessageDigest.getInstance("SHA-1")
+      digest.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
+      file.inputStream().use { input ->
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+          val count = input.read(buffer)
+          if (count < 0) break
+          digest.update(buffer, 0, count)
+        }
+      }
+      return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    tesseractModels.forEach { (fileName, expectedSize, expectedGitSha) ->
+      val target = tessdataDir.resolve(fileName)
+      if (target.isFile && target.length() == expectedSize && gitBlobSha1(target) == expectedGitSha) {
+        logger.lifecycle("Verified bundled OCR model: $fileName")
+      } else {
+        val url = java.net.URL(
+          "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/$fileName"
+        )
+        val temporary = tessdataDir.resolve("$fileName.download")
+        val connection = url.openConnection().apply {
+          connectTimeout = 30_000
+          readTimeout = 120_000
+        }
+        connection.getInputStream().use { input ->
+          temporary.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(temporary.length() == expectedSize) {
+          "Unexpected size for $fileName: ${temporary.length()} bytes"
+        }
+        check(gitBlobSha1(temporary) == expectedGitSha) {
+          "Integrity check failed for OCR model $fileName"
+        }
+        check(temporary.renameTo(target)) {
+          "Unable to install verified OCR model $fileName"
+        }
+        logger.lifecycle("Downloaded and verified OCR model: $fileName")
+      }
+    }
+  }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(tesseractAssetsDir)
+tasks.named("preBuild").configure { dependsOn(downloadTesseractModels) }
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 // Some unused dependencies are commented out below instead of being removed.
@@ -109,7 +186,6 @@ dependencies {
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   implementation(libs.pdfbox.android)
-  implementation(libs.mlkit.text.recognition)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
