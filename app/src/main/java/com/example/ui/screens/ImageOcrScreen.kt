@@ -195,29 +195,16 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                 }
             }
 
-            // Action Buttons
+            // Local-only OCR actions. Cloud explanation and translation remain disabled.
             if (selectedImageUri != null) {
                 val isBusy = uiState is UiState.Loading
                 Text(
-                    text = "اختر عملية التحليل:",
+                    text = "استخراج النص من الصورة على الجهاز",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
 
                 Button(
-                    onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "OCR_DIACRITICS") },
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ai_image_ocr_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(Icons.Default.TextFields, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("استخراج النص مع التشكيل الكامل (AI)")
-                }
-
-                OutlinedButton(
                     onClick = { viewModel.analyzeImageLocally(context, selectedImageUri!!) },
                     enabled = !isBusy,
                     modifier = Modifier
@@ -226,35 +213,14 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                 ) {
                     Icon(Icons.Default.OfflineBolt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("استخراج محلي بدون ذكاء اصطناعي (إنجليزي)")
+                    Text("استخراج OCR محلياً (النصوص اللاتينية حالياً)")
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "EXPLAIN") },
-                        enabled = !isBusy,
-                        modifier = Modifier.weight(1.0f),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                    ) {
-                        Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("الشرح (غير متاح محلياً)")
-                    }
-
-                    Button(
-                        onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "TRANSLATE") },
-                        enabled = !isBusy,
-                        modifier = Modifier.weight(1.0f),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                    ) {
-                        Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("الترجمة (غير متاحة محلياً)")
-                    }
-                }
+                Text(
+                    text = "تم إيقاف خدمات الذكاء الاصطناعي السحابية مؤقتاً. التعرف المحلي الحالي لا يضمن قراءة العربية أو إضافة التشكيل، كما أن الشرح والترجمة غير متاحين دون نموذج محلي مخصص.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // State Handling
