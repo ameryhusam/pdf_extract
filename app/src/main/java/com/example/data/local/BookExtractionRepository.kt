@@ -2,6 +2,8 @@ package com.example.data.local
 
 import android.content.Context
 import android.net.Uri
+import com.example.export.DocumentExporter
+import com.example.export.ExportFileFormat
 import com.example.pdf.LocalPdfDocument
 import com.example.pdf.PdfAnalysisMode
 import kotlinx.coroutines.Dispatchers
@@ -138,18 +140,54 @@ class BookExtractionRepository(
         jobUri: String,
         destUri: Uri,
         asMarkdown: Boolean
+    ): Int = exportToUri(
+        context = context,
+        jobUri = jobUri,
+        destUri = destUri,
+        format = if (asMarkdown) ExportFileFormat.MARKDOWN else ExportFileFormat.TXT
+    )
+
+    suspend fun exportToUri(
+        context: Context,
+        jobUri: String,
+        destUri: Uri,
+        format: ExportFileFormat
     ): Int = withContext(Dispatchers.IO) {
-        val content = getMergedText(jobUri, asMarkdown)
-        if (content.isBlank()) {
-            throw IOException("لا يوجد نص مستخرج للتصدير بعد.")
-        }
-        context.contentResolver.openOutputStream(destUri)?.use { stream ->
-            stream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.write(content)
-                writer.flush()
-            }
-        } ?: throw IOException("تعذر فتح ملف التصدير للكتابة.")
-        content.length
+        val job = dao.getJob(jobUri) ?: throw IOException("لا توجد بيانات استخراج لهذا الكتاب.")
+        val pages = dao.getPages(jobUri)
+        val content = buildMergedBookText(
+            job = job,
+            pages = pages,
+            asMarkdown = format == ExportFileFormat.MARKDOWN
+        )
+        DocumentExporter.exportTextToUri(
+            context = context,
+            destUri = destUri,
+            title = job.displayName,
+            content = content,
+            format = format
+        )
+    }
+
+    suspend fun prepareShareBookFile(
+        context: Context,
+        jobUri: String,
+        format: ExportFileFormat
+    ): Uri = withContext(Dispatchers.IO) {
+        val job = dao.getJob(jobUri) ?: throw IOException("لا توجد بيانات استخراج للمشاركة.")
+        val pages = dao.getPages(jobUri)
+        val content = buildMergedBookText(
+            job = job,
+            pages = pages,
+            asMarkdown = format == ExportFileFormat.MARKDOWN
+        )
+        DocumentExporter.createShareableFileUri(
+            context = context,
+            baseFileName = job.displayName,
+            title = job.displayName,
+            content = content,
+            format = format
+        )
     }
 
     companion object {

@@ -12,6 +12,8 @@ import com.example.data.local.BookExtractionJobEntity
 import com.example.data.local.BookExtractionRepository
 import com.example.data.local.ExtractedPageEntity
 import com.example.data.local.ExtractionJobStatus
+import com.example.export.DocumentExporter
+import com.example.export.ExportFileFormat
 import com.example.pdf.AdaptiveBatchSizer
 import com.example.pdf.BatchProgressUpdate
 import com.example.pdf.BookBatchRunner
@@ -412,6 +414,20 @@ class BookAnalyzerViewModel(
         asMarkdown: Boolean,
         onResult: (Result<Int>) -> Unit
     ) {
+        exportExtractedBook(
+            context = context,
+            destUri = destUri,
+            format = if (asMarkdown) ExportFileFormat.MARKDOWN else ExportFileFormat.TXT,
+            onResult = onResult
+        )
+    }
+
+    fun exportExtractedBook(
+        context: Context,
+        destUri: Uri,
+        format: ExportFileFormat,
+        onResult: (Result<Int>) -> Unit
+    ) {
         val doc = _selectedPdf.value ?: run {
             onResult(Result.failure(IllegalStateException("لا يوجد كتاب محدد.")))
             return
@@ -422,7 +438,7 @@ class BookAnalyzerViewModel(
                     context = context,
                     jobUri = doc.uriString,
                     destUri = destUri,
-                    asMarkdown = asMarkdown
+                    format = format
                 )
                 onResult(Result.success(charsWritten))
             } catch (e: CancellationException) {
@@ -430,6 +446,86 @@ class BookAnalyzerViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Export failed", e)
                 onResult(Result.failure(e))
+            }
+        }
+    }
+
+    fun shareExtractedBook(
+        context: Context,
+        format: ExportFileFormat,
+        onError: (String) -> Unit
+    ) {
+        val doc = _selectedPdf.value ?: run {
+            onError("لا يوجد كتاب محدد.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val shareUri = getExtractionRepository(context).prepareShareBookFile(
+                    context = context,
+                    jobUri = doc.uriString,
+                    format = format
+                )
+                DocumentExporter.launchShareFileIntent(context, shareUri, format)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Share failed", e)
+                onError(e.localizedMessage ?: "تعذر مشاركة الملف.")
+            }
+        }
+    }
+
+    fun exportTextResult(
+        context: Context,
+        destUri: Uri,
+        title: String,
+        content: String,
+        format: ExportFileFormat,
+        onResult: (Result<Int>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val charsWritten = DocumentExporter.exportTextToUri(
+                    context = context,
+                    destUri = destUri,
+                    title = title,
+                    content = content,
+                    format = format
+                )
+                onResult(Result.success(charsWritten))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Text result export failed", e)
+                onResult(Result.failure(e))
+            }
+        }
+    }
+
+    fun shareTextResult(
+        context: Context,
+        baseFileName: String,
+        title: String,
+        content: String,
+        format: ExportFileFormat,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val shareUri = DocumentExporter.createShareableFileUri(
+                    context = context,
+                    baseFileName = baseFileName,
+                    title = title,
+                    content = content,
+                    format = format
+                )
+                DocumentExporter.launchShareFileIntent(context, shareUri, format)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Text result share failed", e)
+                onError(e.localizedMessage ?: "تعذر مشاركة الملف.")
             }
         }
     }

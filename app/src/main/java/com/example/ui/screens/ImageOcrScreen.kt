@@ -25,8 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.export.DocumentExporter
+import com.example.export.ExportFileFormat
 import com.example.viewmodel.BookAnalyzerViewModel
 import com.example.viewmodel.UiState
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,10 +37,11 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
     val context = LocalContext.current
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
     val uiState by viewModel.imageUiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showCamera by remember { mutableStateOf(false) }
-    var copiedSnackbar by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -60,7 +64,54 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
         return
     }
 
+    val exportImageTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFileFormat.TXT.mimeType)
+    ) { destUri ->
+        val currentSuccess = uiState as? UiState.Success
+        if (destUri != null && currentSuccess != null) {
+            viewModel.exportTextResult(
+                context = context,
+                destUri = destUri,
+                title = currentSuccess.title.ifBlank { "النص المستخرج من الصورة" },
+                content = currentSuccess.resultText,
+                format = ExportFileFormat.TXT
+            ) { result ->
+                coroutineScope.launch {
+                    val msg = result.fold(
+                        onSuccess = { "تم حفظ الملف النصي بنجاح ($it حرفاً)" },
+                        onFailure = { it.localizedMessage ?: "فشل حفظ الملف" }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
+    val exportImageDocxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFileFormat.DOCX.mimeType)
+    ) { destUri ->
+        val currentSuccess = uiState as? UiState.Success
+        if (destUri != null && currentSuccess != null) {
+            viewModel.exportTextResult(
+                context = context,
+                destUri = destUri,
+                title = currentSuccess.title.ifBlank { "النص المستخرج من الصورة" },
+                content = currentSuccess.resultText,
+                format = ExportFileFormat.DOCX
+            ) { result ->
+                coroutineScope.launch {
+                    val msg = result.fold(
+                        onSuccess = { "تم حفظ ملف Word بنجاح ($it حرفاً)" },
+                        onFailure = { it.localizedMessage ?: "فشل حفظ ملف Word" }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("استخراج النصوص والتشكيل من الصور") },
@@ -250,7 +301,9 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                                 )
                                 IconButton(onClick = {
                                     clipboardManager.setText(AnnotatedString(state.resultText))
-                                    copiedSnackbar = true
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("تم نسخ النص إلى الحافظة بنجاح")
+                                    }
                                 }) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = "نسخ النص")
                                 }
@@ -262,23 +315,38 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                                 lineHeight = 28.sp,
                                 fontWeight = FontWeight.Medium
                             )
+                            HorizontalDivider()
+                            val docTitle = state.title.ifBlank { "النص المستخرج من الصورة" }
+                            val baseName = DocumentExporter.sanitizeFileName(docTitle, "image_ocr_text")
+                            ExportAndShareActionRow(
+                                onSaveTxt = { exportImageTxtLauncher.launch("$baseName.txt") },
+                                onSaveDocx = { exportImageDocxLauncher.launch("$baseName.docx") },
+                                onShareTxt = {
+                                    viewModel.shareTextResult(
+                                        context = context,
+                                        baseFileName = baseName,
+                                        title = docTitle,
+                                        content = state.resultText,
+                                        format = ExportFileFormat.TXT,
+                                        onError = { err -> coroutineScope.launch { snackbarHostState.showSnackbar(err) } }
+                                    )
+                                },
+                                onShareDocx = {
+                                    viewModel.shareTextResult(
+                                        context = context,
+                                        baseFileName = baseName,
+                                        title = docTitle,
+                                        content = state.resultText,
+                                        format = ExportFileFormat.DOCX,
+                                        onError = { err -> coroutineScope.launch { snackbarHostState.showSnackbar(err) } }
+                                    )
+                                },
+                                testTagPrefix = "image_result"
+                            )
                         }
                     }
                 }
                 else -> {}
-            }
-
-            if (copiedSnackbar) {
-                Snackbar(
-                    action = {
-                        TextButton(onClick = { copiedSnackbar = false }) {
-                            Text("إغلاق")
-                        }
-                    },
-                    modifier = Modifier.padding(8.dp)
-                ) {
-                    Text("تم نسخ النص مع التشكيل إلى الحافظة بنجاح")
-                }
             }
         }
     }

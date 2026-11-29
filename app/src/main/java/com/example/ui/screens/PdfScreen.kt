@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.export.DocumentExporter
+import com.example.export.ExportFileFormat
 import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfRepository
 import com.example.pdf.PdfAnalysisMode
@@ -135,6 +137,70 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                     val msg = result.fold(
                         onSuccess = { "تم تصدير ملف Markdown بنجاح ($it حرفاً)" },
                         onFailure = { it.localizedMessage ?: "فشل تصدير الملف" }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
+    val exportBookDocxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFileFormat.DOCX.mimeType)
+    ) { destUri ->
+        if (destUri != null) {
+            viewModel.exportExtractedBook(context, destUri, ExportFileFormat.DOCX) { result ->
+                coroutineScope.launch {
+                    val msg = result.fold(
+                        onSuccess = { "تم تصدير ملف Word بنجاح ($it حرفاً)" },
+                        onFailure = { it.localizedMessage ?: "فشل تصدير ملف Word" }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
+    val exportSinglePdfTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFileFormat.TXT.mimeType)
+    ) { destUri ->
+        val currentSuccess = uiState as? UiState.Success
+        if (destUri != null && currentSuccess != null) {
+            val docTitle = selectedPdf?.displayName ?: currentSuccess.title
+            viewModel.exportTextResult(
+                context = context,
+                destUri = destUri,
+                title = docTitle,
+                content = currentSuccess.resultText,
+                format = ExportFileFormat.TXT
+            ) { result ->
+                coroutineScope.launch {
+                    val msg = result.fold(
+                        onSuccess = { "تم حفظ الملف النصي بنجاح ($it حرفاً)" },
+                        onFailure = { it.localizedMessage ?: "فشل حفظ الملف النصي" }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
+    val exportSinglePdfDocxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFileFormat.DOCX.mimeType)
+    ) { destUri ->
+        val currentSuccess = uiState as? UiState.Success
+        if (destUri != null && currentSuccess != null) {
+            val docTitle = selectedPdf?.displayName ?: currentSuccess.title
+            viewModel.exportTextResult(
+                context = context,
+                destUri = destUri,
+                title = docTitle,
+                content = currentSuccess.resultText,
+                format = ExportFileFormat.DOCX
+            ) { result ->
+                coroutineScope.launch {
+                    val msg = result.fold(
+                        onSuccess = { "تم حفظ ملف Word بنجاح ($it حرفاً)" },
+                        onFailure = { it.localizedMessage ?: "فشل حفظ ملف Word" }
                     )
                     snackbarHostState.showSnackbar(msg)
                 }
@@ -286,12 +352,26 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                             }
                         },
                         onExportTxt = {
-                            val baseName = doc.displayName.removeSuffix(".pdf").ifBlank { "book_extracted" }
+                            val baseName = DocumentExporter.sanitizeFileName(doc.displayName, "book_extracted")
                             exportTxtLauncher.launch("$baseName.txt")
                         },
                         onExportMarkdown = {
-                            val baseName = doc.displayName.removeSuffix(".pdf").ifBlank { "book_extracted" }
+                            val baseName = DocumentExporter.sanitizeFileName(doc.displayName, "book_extracted")
                             exportMdLauncher.launch("$baseName.md")
+                        },
+                        onExportDocx = {
+                            val baseName = DocumentExporter.sanitizeFileName(doc.displayName, "book_extracted")
+                            exportBookDocxLauncher.launch("$baseName.docx")
+                        },
+                        onShareTxt = {
+                            viewModel.shareExtractedBook(context, ExportFileFormat.TXT) { err ->
+                                coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                            }
+                        },
+                        onShareDocx = {
+                            viewModel.shareExtractedBook(context, ExportFileFormat.DOCX) { err ->
+                                coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                            }
                         }
                     )
 
@@ -456,6 +536,37 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                                     text = state.resultText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     lineHeight = 24.sp
+                                )
+                                HorizontalDivider()
+                                val baseName = DocumentExporter.sanitizeFileName(
+                                    selectedPdf?.displayName ?: state.title,
+                                    "pdf_extracted"
+                                )
+                                val docTitle = selectedPdf?.displayName ?: state.title.ifBlank { "نتيجة التحليل" }
+                                ExportAndShareActionRow(
+                                    onSaveTxt = { exportSinglePdfTxtLauncher.launch("$baseName.txt") },
+                                    onSaveDocx = { exportSinglePdfDocxLauncher.launch("$baseName.docx") },
+                                    onShareTxt = {
+                                        viewModel.shareTextResult(
+                                            context = context,
+                                            baseFileName = baseName,
+                                            title = docTitle,
+                                            content = state.resultText,
+                                            format = ExportFileFormat.TXT,
+                                            onError = { err -> coroutineScope.launch { snackbarHostState.showSnackbar(err) } }
+                                        )
+                                    },
+                                    onShareDocx = {
+                                        viewModel.shareTextResult(
+                                            context = context,
+                                            baseFileName = baseName,
+                                            title = docTitle,
+                                            content = state.resultText,
+                                            format = ExportFileFormat.DOCX,
+                                            onError = { err -> coroutineScope.launch { snackbarHostState.showSnackbar(err) } }
+                                        )
+                                    },
+                                    testTagPrefix = "pdf_result"
                                 )
                             }
                         }

@@ -23,6 +23,7 @@ import com.example.pdf.LocalPdfRepository
 import com.example.pdf.PdfAnalysisMode
 import com.example.ui.screens.AnalysisProgressCard
 import com.example.ui.screens.EngineModeSelectorCard
+import com.example.ui.screens.ExportAndShareActionRow
 import com.example.ui.screens.FullBookBatchCard
 import com.example.ui.screens.PageRangeSelectorSection
 import com.example.ui.screens.PdfMetadataAndPreviewCard
@@ -347,5 +348,35 @@ class PdfScreenTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("استخراج الكتاب كاملاً محلياً (بدون إنترنت)").assertIsDisplayed()
         composeTestRule.onNodeWithText("بدء الاستخراج المحلي للكتاب").assertIsDisplayed()
+    }
+
+    @Test
+    fun `ExportAndShareActionRow triggers save and share callbacks for TXT and Word`() {
+        var savedTxt = false
+        var savedDocx = false
+        var sharedTxt = false
+        var sharedDocx = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ExportAndShareActionRow(
+                    onSaveTxt = { savedTxt = true },
+                    onSaveDocx = { savedDocx = true },
+                    onShareTxt = { sharedTxt = true },
+                    onShareDocx = { sharedDocx = true },
+                    testTagPrefix = "test_result"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("test_result_save_txt_button").performClick()
+        composeTestRule.onNodeWithTag("test_result_save_docx_button").performClick()
+        composeTestRule.onNodeWithTag("test_result_share_txt_button").performClick()
+        composeTestRule.onNodeWithTag("test_result_share_docx_button").performClick()
+
+        assertTrue(savedTxt)
+        assertTrue(savedDocx)
+        assertTrue(sharedTxt)
+        assertTrue(sharedDocx)
     }
 }

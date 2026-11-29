@@ -16,11 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -74,7 +76,10 @@ fun FullBookBatchCard(
     onExportTxt: () -> Unit,
     onExportMarkdown: () -> Unit,
     modifier: Modifier = Modifier,
-    engineMode: ExtractionEngineMode = ExtractionEngineMode.AI_CLOUD
+    engineMode: ExtractionEngineMode = ExtractionEngineMode.AI_CLOUD,
+    onExportDocx: () -> Unit = {},
+    onShareTxt: () -> Unit = {},
+    onShareDocx: () -> Unit = {}
 ) {
     val totalPages = activeJob?.totalPages ?: document.pageCount
     val completedPages = activeJob?.completedPages ?: batchProgress?.completedPages ?: 0
@@ -273,12 +278,39 @@ fun FullBookBatchCard(
                     }
 
                     OutlinedButton(
+                        onClick = onExportDocx,
+                        modifier = Modifier.testTag("export_docx_button")
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("تصدير Word")
+                    }
+
+                    OutlinedButton(
                         onClick = onExportMarkdown,
                         modifier = Modifier.testTag("export_md_button")
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("تصدير MD")
+                    }
+
+                    OutlinedButton(
+                        onClick = onShareTxt,
+                        modifier = Modifier.testTag("share_txt_button")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("مشاركة TXT")
+                    }
+
+                    OutlinedButton(
+                        onClick = onShareDocx,
+                        modifier = Modifier.testTag("share_docx_button")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("مشاركة Word")
                     }
 
                     if (!isBatchRunning) {
