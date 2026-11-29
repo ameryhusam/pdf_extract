@@ -97,7 +97,7 @@ val downloadTesseractModels by tasks.registering {
 
     fun gitBlobSha1(file: java.io.File): String {
       val digest = java.security.MessageDigest.getInstance("SHA-1")
-      digest.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
+      digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
       file.inputStream().use { input ->
         val buffer = ByteArray(16 * 1024)
         while (true) {
@@ -186,6 +186,7 @@ dependencies {
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   implementation(libs.pdfbox.android)
+  implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
