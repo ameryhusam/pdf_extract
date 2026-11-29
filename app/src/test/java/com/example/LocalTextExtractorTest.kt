@@ -112,6 +112,24 @@ class LocalTextExtractorTest {
     }
 
     @Test
+    fun `extractOutlineTocLocally uses Arabic OCR for scanned opening pages`() = runTest {
+        val pdfFile = createSamplePdf(includeOutline = false)
+        var ocrCalls = 0
+        val extractor = LocalTextExtractor(
+            imageOcrEngine = LocalImageOcrEngine { _, _ ->
+                ocrCalls++
+                "فهرس المحتويات\\nالفصل الأول"
+            },
+            pageRenderer = { _, _, _, _ -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888) }
+        )
+
+        val toc = extractor.extractOutlineTocLocally(context, Uri.fromFile(pdfFile))
+
+        assertTrue(toc.contains("فهرس المحتويات"))
+        assertEquals(1, ocrCalls)
+    }
+
+    @Test
     fun `extractImageTextLocally handles detected text and empty image guidance`() = runTest {
         val imageFile = File(context.cacheDir, "sample_ocr.png").apply {
             val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
