@@ -480,54 +480,23 @@ fun EngineModeSelectorCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "محرك الاستخراج والتحليل:",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = selectedMode == ExtractionEngineMode.AI_CLOUD,
-                    onClick = { onSelectMode(ExtractionEngineMode.AI_CLOUD) },
-                    enabled = enabled,
-                    label = { Text(ExtractionEngineMode.AI_CLOUD.shortLabelAr) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("engine_mode_ai_chip")
+                Icon(
+                    imageVector = Icons.Default.OfflineBolt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                FilterChip(
-                    selected = selectedMode == ExtractionEngineMode.LOCAL_OFFLINE,
-                    onClick = { onSelectMode(ExtractionEngineMode.LOCAL_OFFLINE) },
-                    enabled = enabled,
-                    label = { Text(ExtractionEngineMode.LOCAL_OFFLINE.shortLabelAr) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.OfflineBolt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("engine_mode_local_chip")
+                Text(
+                    text = "وضع التشغيل المحلي",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = if (selectedMode == ExtractionEngineMode.LOCAL_OFFLINE) {
-                    "يعمل محلياً بدون إنترنت: يستخرج النصوص العربية والإنجليزية من ملفات PDF النصية، والإنجليزية من الصفحات المصوّرة."
-                } else {
-                    "يستخدم الذكاء الاصطناعي السحابي: يدعم النصوص المصوّرة العربية بدقة مع التشكيل والتلخيص واستخراج الفهارس."
-                },
+                text = "المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي وفهرس الإشارات المرجعية، وOCR المحلي للصور.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("engine_mode_description")
