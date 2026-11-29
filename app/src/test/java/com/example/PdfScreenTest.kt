@@ -106,14 +106,14 @@ class PdfScreenTest {
     }
 
     @Test
-    fun `oversized PDF triggers requiresPageRangeForAi flag`() {
+    fun `oversized PDF triggers requiresPageRangeForLocalProcessing flag`() {
         val largeDoc = LocalPdfDocument(
             uriString = "content://docs/huge",
             displayName = "موسوعة_كبيرة.pdf",
             sizeBytes = LocalPdfRepository.MAX_INLINE_PDF_BYTES + 1024L,
             pageCount = 500
         )
-        assert(largeDoc.requiresPageRangeForAi)
+        assert(largeDoc.requiresPageRangeForLocalProcessing)
     }
 
     @Test
