@@ -118,7 +118,7 @@ class LocalTextExtractorTest {
         val extractor = LocalTextExtractor(
             imageOcrEngine = LocalImageOcrEngine { _, _ ->
                 ocrCalls++
-                "فهرس المحتويات\\nالفصل الأول"
+                "فهرس المحتويات\nالفصل الأول"
             },
             pageRenderer = { _, _, _, _ -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888) }
         )
