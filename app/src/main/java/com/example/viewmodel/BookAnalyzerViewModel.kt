@@ -112,7 +112,7 @@ class BookAnalyzerViewModel(
 
     private val _chatMessages = MutableStateFlow<List<ChatState.Message>>(
         listOf(
-            ChatState.Message("model", "أهلاً بك! اسألني عن أي كتاب أو اطلب مني تلخيص فصل أو استخراج الفهرس.")
+            ChatState.Message("model", "هذا الإصدار يعمل محلياً لاستخراج النصوص من ملفات PDF والصور. المساعد الذكي والتلخيص السحابي متوقفان مؤقتاً.")
         )
     )
     val chatMessages: StateFlow<List<ChatState.Message>> = _chatMessages.asStateFlow()
@@ -524,7 +524,7 @@ class BookAnalyzerViewModel(
     ) {
         if (mode == PdfAnalysisMode.SUMMARIZE) {
             _pdfUiState.value = UiState.Error(
-                "التلخيص الذكي يتطلب تفعيل وضع «الذكاء الاصطناعي»، بينما الوضع المحلي مخصص لاستخراج النصوص والفهارس على الجهاز."
+                "التلخيص غير متاح في الإصدار المحلي حالياً. يمكنك استخراج النصوص وفهرس الإشارات المرجعية على الجهاز."
             )
             return
         }
