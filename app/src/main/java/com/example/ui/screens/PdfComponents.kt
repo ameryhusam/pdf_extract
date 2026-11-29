@@ -118,7 +118,7 @@ fun PdfMetadataAndPreviewCard(
                 }
             }
 
-            if (document.requiresPageRangeForAi) {
+            if (document.requiresPageRangeForLocalProcessing) {
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(10.dp),
