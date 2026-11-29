@@ -496,7 +496,7 @@ fun EngineModeSelectorCard(
                 )
             }
             Text(
-                text = "المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي وفهرس الإشارات المرجعية، وOCR المحلي للصور.",
+                text = "المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي، وOCR العربي والإنجليزي للصور وصفحات PDF المصوّرة، واستخراج الإشارات المرجعية.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("engine_mode_description")
