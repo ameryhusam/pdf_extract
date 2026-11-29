@@ -76,7 +76,7 @@ fun FullBookBatchCard(
     onExportTxt: () -> Unit,
     onExportMarkdown: () -> Unit,
     modifier: Modifier = Modifier,
-    engineMode: ExtractionEngineMode = ExtractionEngineMode.AI_CLOUD,
+    engineMode: ExtractionEngineMode = ExtractionEngineMode.LOCAL_OFFLINE,
     onExportDocx: () -> Unit = {},
     onShareTxt: () -> Unit = {},
     onShareDocx: () -> Unit = {}
