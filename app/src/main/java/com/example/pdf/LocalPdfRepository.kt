@@ -30,8 +30,8 @@ class PdfTooLargeException(message: String) : IOException(message)
 class LocalPdfRepository {
 
     companion object {
-        // Keep raw PDF bytes <= 14 MB so base64 encoding stays safely under Gemini's 20 MB limit
-        const val MAX_INLINE_PDF_BYTES = 14L * 1024L * 1024L
+        // Limit direct single-action processing to reduce peak memory use on mobile devices.
+        const val MAX_LOCAL_PAGE_RANGE_BYTES = 14L * 1024L * 1024L
         const val MAX_PAGES_PER_IMAGE_BATCH = 10
 
         fun formatFileSize(bytes: Long): String {
@@ -178,7 +178,7 @@ class LocalPdfRepository {
     suspend fun readPdfBytesForInline(
         context: Context,
         uri: Uri,
-        maxBytes: Long = MAX_INLINE_PDF_BYTES,
+        maxBytes: Long = MAX_LOCAL_PAGE_RANGE_BYTES,
         expectedSizeBytes: Long = -1L,
         onProgress: ((Float) -> Unit)? = null
     ): ByteArray = withContext(Dispatchers.IO) {
