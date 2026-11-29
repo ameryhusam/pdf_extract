@@ -31,7 +31,7 @@ import com.example.viewmodel.UiState
 fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
     val context = LocalContext.current
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.imageUiState.collectAsState()
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showCamera by remember { mutableStateOf(false) }
@@ -42,7 +42,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
     ) { uri: Uri? ->
         if (uri != null) {
             selectedImageUri = uri
-            viewModel.resetState()
+            viewModel.resetImageState()
         }
     }
 
@@ -51,7 +51,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
             onImageCaptured = { uri ->
                 selectedImageUri = uri
                 showCamera = false
-                viewModel.resetState()
+                viewModel.resetImageState()
             },
             onDismiss = { showCamera = false }
         )
@@ -144,6 +144,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
 
             // Action Buttons
             if (selectedImageUri != null) {
+                val isBusy = uiState is UiState.Loading
                 Text(
                     text = "اختر عملية التحليل:",
                     style = MaterialTheme.typography.titleSmall,
@@ -152,6 +153,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
 
                 Button(
                     onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "OCR_DIACRITICS") },
+                    enabled = !isBusy,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
@@ -166,6 +168,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                 ) {
                     Button(
                         onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "EXPLAIN") },
+                        enabled = !isBusy,
                         modifier = Modifier.weight(1.0f),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                     ) {
@@ -176,6 +179,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
 
                     Button(
                         onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "TRANSLATE") },
+                        enabled = !isBusy,
                         modifier = Modifier.weight(1.0f),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
                     ) {
@@ -189,17 +193,11 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
             // State Handling
             when (val state = uiState) {
                 is UiState.Loading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator()
-                            Text("جاري استخراج النصوص والتشكيل بالذكاء الاصطناعي...", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    AnalysisProgressCard(
+                        loadingState = state,
+                        onCancel = { viewModel.cancelImageAnalysis() },
+                        testTagPrefix = "image"
+                    )
                 }
                 is UiState.Error -> {
                     Card(
