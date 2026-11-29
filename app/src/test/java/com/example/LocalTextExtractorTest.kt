@@ -76,7 +76,7 @@ class LocalTextExtractorTest {
         var ocrCalls = 0
         val extractor = LocalTextExtractor(
             pdfRepository = LocalPdfRepository(),
-            imageOcrEngine = LocalImageOcrEngine {
+            imageOcrEngine = LocalImageOcrEngine { _, _ ->
                 ocrCalls++
                 "Scanned English Page Two"
             },
@@ -123,14 +123,14 @@ class LocalTextExtractorTest {
         }
 
         val withTextExtractor = LocalTextExtractor(
-            imageOcrEngine = LocalImageOcrEngine { "Offline English Text" }
+            imageOcrEngine = LocalImageOcrEngine { _, _ -> "Offline Arabic/English Text" }
         )
         val found = withTextExtractor.extractImageTextLocally(context, Uri.fromFile(imageFile))
         assertTrue(found.hasDetectedText)
-        assertEquals("Offline English Text", found.text)
+        assertEquals("Offline Arabic/English Text", found.text)
 
         val emptyExtractor = LocalTextExtractor(
-            imageOcrEngine = LocalImageOcrEngine { "" }
+            imageOcrEngine = LocalImageOcrEngine { _, _ -> "" }
         )
         val missing = emptyExtractor.extractImageTextLocally(context, Uri.fromFile(imageFile))
         assertFalse(missing.hasDetectedText)
@@ -147,7 +147,7 @@ class LocalTextExtractorTest {
             pageCount = 2
         )
         val extractor = LocalTextExtractor(
-            imageOcrEngine = LocalImageOcrEngine { "OCR Page Two Content" },
+            imageOcrEngine = LocalImageOcrEngine { _, _ -> "OCR Page Two Content" },
             pageRenderer = { _, _, _, _ -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888) }
         )
         val runner = BookBatchRunner(
