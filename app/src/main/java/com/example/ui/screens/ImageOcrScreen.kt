@@ -213,11 +213,11 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                 ) {
                     Icon(Icons.Default.OfflineBolt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("استخراج OCR محلياً (النصوص اللاتينية حالياً)")
+                    Text("استخراج OCR محلياً (العربية والإنجليزية)")
                 }
 
                 Text(
-                    text = "تم إيقاف خدمات الذكاء الاصطناعي السحابية مؤقتاً. التعرف المحلي الحالي لا يضمن قراءة العربية أو إضافة التشكيل، كما أن الشرح والترجمة غير متاحين دون نموذج محلي مخصص.",
+                    text = "يدعم OCR المحلي قراءة النصوص العربية والإنجليزية من الصور. قد تختلف الدقة بحسب وضوح الصورة، ولا يُضمن استعادة التشكيل. الشرح والترجمة السحابية متوقفان حالياً.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
