@@ -136,7 +136,7 @@ fun PdfMetadataAndPreviewCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "حجم الكتاب كبير للرفع المباشر؛ سيتم تحليل نطاق الصفحات المحدد أدناه بدقة.",
+                            text = "حجم الكتاب كبير؛ اختر نطاق الصفحات لتقليل استهلاك الذاكرة أثناء المعالجة المحلية.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
