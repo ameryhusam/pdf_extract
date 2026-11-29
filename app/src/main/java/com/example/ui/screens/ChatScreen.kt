@@ -6,10 +6,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -21,7 +20,6 @@ import com.example.viewmodel.BookAnalyzerViewModel
 @Composable
 fun ChatScreen(viewModel: BookAnalyzerViewModel) {
     val messages by viewModel.chatMessages.collectAsState()
-    var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -33,7 +31,7 @@ fun ChatScreen(viewModel: BookAnalyzerViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("المساعد الذكي لتحليل الكتب") },
+                title = { Text("المساعد الذكي (متوقف مؤقتاً)") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -42,39 +40,15 @@ fun ChatScreen(viewModel: BookAnalyzerViewModel) {
         },
         bottomBar = {
             Surface(
-                tonalElevation = 8.dp,
+                tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        modifier = Modifier.weight(1.0f),
-                        placeholder = { Text("اسأل عن محتوى الكتاب أو اطلب شرحاً...") },
-                        shape = RoundedCornerShape(24.dp),
-                        maxLines = 3
-                    )
-                    IconButton(
-                        onClick = {
-                            if (inputText.isNotBlank()) {
-                                viewModel.sendChatMessage(inputText)
-                                inputText = ""
-                            }
-                        },
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(Icons.Default.Send, contentDescription = "إرسال")
-                    }
-                }
+                Text(
+                    text = "المساعد الذكي متوقف مؤقتاً في وضع التشغيل المحلي. يمكنك استخدام استخراج النصوص والفهارس محلياً من شاشة PDF.",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     ) { innerPadding ->
