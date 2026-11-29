@@ -1,0 +1,6 @@
+{
+  "name": "محلل الكتب والـ PDF الذكي",
+  "description": "تطبيق أندرويد متطور لتحليل ملفات الـ PDF، استخراج النصوص العربية والإنجليزية، استخراج فهرس المحتويات، والتعرف الضوئي على الصور مع التشكيل باستخدام الذكاء الاصطناعي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
