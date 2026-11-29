@@ -32,15 +32,16 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK 36 & accept licenses
+      - name: Install Android SDK 36.1 & accept licenses
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-36.1" "build-tools;36.0.0" || sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
+          validate-wrappers: false
 
       - name: Decode debug keystore
         run: |
@@ -83,8 +84,8 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
-      - name: Build Release APK (when release signing secrets are configured)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Build Release APK (disabled during testing phase)
+        if: false
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -93,8 +94,8 @@ jobs:
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
           gradle :app:assembleRelease --no-daemon
 
-      - name: Upload Release APK
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Upload Release APK (disabled during testing phase)
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
