@@ -16,8 +16,10 @@ import com.example.pdf.AdaptiveBatchSizer
 import com.example.pdf.BatchProgressUpdate
 import com.example.pdf.BookBatchRunner
 import com.example.pdf.DeviceBatchProfile
+import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfDocument
 import com.example.pdf.LocalPdfRepository
+import com.example.pdf.LocalTextExtractor
 import com.example.pdf.PageRangeValidationResult
 import com.example.pdf.PdfAnalysisMode
 import com.example.pdf.PdfLoadResult
@@ -59,7 +61,8 @@ sealed interface ChatState {
 
 class BookAnalyzerViewModel(
     private val pdfRepository: LocalPdfRepository = LocalPdfRepository(),
-    private val injectedExtractionRepository: BookExtractionRepository? = null
+    private val injectedExtractionRepository: BookExtractionRepository? = null,
+    private val localTextExtractor: LocalTextExtractor = LocalTextExtractor(pdfRepository = pdfRepository)
 ) : ViewModel() {
 
     private val model by lazy {
@@ -130,6 +133,15 @@ class BookAnalyzerViewModel(
 
     private val _isBatchRunning = MutableStateFlow(false)
     val isBatchRunning: StateFlow<Boolean> = _isBatchRunning.asStateFlow()
+
+    private val _engineMode = MutableStateFlow(ExtractionEngineMode.AI_CLOUD)
+    val engineMode: StateFlow<ExtractionEngineMode> = _engineMode.asStateFlow()
+
+    fun setEngineMode(mode: ExtractionEngineMode) {
+        if (!_isBatchRunning.value) {
+            _engineMode.value = mode
+        }
+    }
 
     private val _chatMessages = MutableStateFlow<List<ChatState.Message>>(
         listOf(
@@ -248,7 +260,8 @@ class BookAnalyzerViewModel(
 
     fun startOrResumeFullBookExtraction(
         context: Context,
-        mode: PdfAnalysisMode = PdfAnalysisMode.EXTRACT_TEXT
+        mode: PdfAnalysisMode = PdfAnalysisMode.EXTRACT_TEXT,
+        engineMode: ExtractionEngineMode = _engineMode.value
     ) {
         val doc = _selectedPdf.value ?: run {
             _batchErrorMessage.value = "يرجى اختيار ملف PDF أولاً."
@@ -263,8 +276,10 @@ class BookAnalyzerViewModel(
         val runner = BookBatchRunner(
             pdfRepository = pdfRepository,
             extractionRepository = extractionRepo,
-            structuredModelProvider = { structuredBatchModel }
+            structuredModelProvider = { structuredBatchModel },
+            localTextExtractor = localTextExtractor
         )
+        val jobBatchSize = if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) 5 else profile.batchSize
 
         _batchErrorMessage.value = null
         fullBookBatchJob?.cancel()
@@ -274,11 +289,21 @@ class BookAnalyzerViewModel(
                 extractionRepo.initializeOrResumeJob(
                     document = doc,
                     mode = mode,
-                    batchSize = profile.batchSize
+                    batchSize = jobBatchSize
                 )
                 val remainingPages = extractionRepo.getRemainingPageNumbers(doc.uriString)
                 if (remainingPages.isEmpty()) {
                     extractionRepo.markJobStatus(doc.uriString, ExtractionJobStatus.COMPLETED, null)
+                } else if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+                    runner.executeLocalQueue(
+                        context = context,
+                        document = doc,
+                        pageQueue = remainingPages,
+                        chunkSize = jobBatchSize,
+                        onProgress = { progressUpdate ->
+                            _batchProgress.value = progressUpdate
+                        }
+                    )
                 } else {
                     runner.executeQueue(
                         context = context,
@@ -308,7 +333,10 @@ class BookAnalyzerViewModel(
         _isBatchRunning.value = false
     }
 
-    fun retryFailedPages(context: Context) {
+    fun retryFailedPages(
+        context: Context,
+        engineMode: ExtractionEngineMode = _engineMode.value
+    ) {
         val doc = _selectedPdf.value ?: return
         val currentJob = _activeJob.value ?: return
         if (_isBatchRunning.value) return
@@ -320,7 +348,8 @@ class BookAnalyzerViewModel(
         val runner = BookBatchRunner(
             pdfRepository = pdfRepository,
             extractionRepository = extractionRepo,
-            structuredModelProvider = { structuredBatchModel }
+            structuredModelProvider = { structuredBatchModel },
+            localTextExtractor = localTextExtractor
         )
 
         _batchErrorMessage.value = null
@@ -331,16 +360,28 @@ class BookAnalyzerViewModel(
                 val failedPages = extractionRepo.getFailedPageNumbers(doc.uriString)
                 if (failedPages.isNotEmpty()) {
                     extractionRepo.markJobStatus(doc.uriString, ExtractionJobStatus.RUNNING, null)
-                    runner.executeQueue(
-                        context = context,
-                        document = doc,
-                        mode = mode,
-                        pageQueue = failedPages,
-                        profile = profile,
-                        onProgress = { progressUpdate ->
-                            _batchProgress.value = progressUpdate
-                        }
-                    )
+                    if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+                        runner.executeLocalQueue(
+                            context = context,
+                            document = doc,
+                            pageQueue = failedPages,
+                            chunkSize = 5,
+                            onProgress = { progressUpdate ->
+                                _batchProgress.value = progressUpdate
+                            }
+                        )
+                    } else {
+                        runner.executeQueue(
+                            context = context,
+                            document = doc,
+                            mode = mode,
+                            pageQueue = failedPages,
+                            profile = profile,
+                            onProgress = { progressUpdate ->
+                                _batchProgress.value = progressUpdate
+                            }
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -428,11 +469,24 @@ class BookAnalyzerViewModel(
         mode: PdfAnalysisMode,
         usePageRange: Boolean,
         startPageInput: String,
-        endPageInput: String
+        endPageInput: String,
+        engineMode: ExtractionEngineMode = _engineMode.value
     ) {
         val doc = _selectedPdf.value
         if (doc == null) {
             _pdfUiState.value = UiState.Error("يرجى اختيار ملف PDF من الجهاز أولاً.")
+            return
+        }
+
+        if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+            analyzeSelectedPdfLocally(
+                context = context,
+                doc = doc,
+                mode = mode,
+                usePageRange = usePageRange,
+                startPageInput = startPageInput,
+                endPageInput = endPageInput
+            )
             return
         }
 
@@ -579,6 +633,107 @@ class BookAnalyzerViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "PDF analysis failed", e)
                 _pdfUiState.value = UiState.Error(e.localizedMessage ?: "حدث خطأ أثناء تحليل الـ PDF.")
+            }
+        }
+    }
+
+    private fun analyzeSelectedPdfLocally(
+        context: Context,
+        doc: LocalPdfDocument,
+        mode: PdfAnalysisMode,
+        usePageRange: Boolean,
+        startPageInput: String,
+        endPageInput: String
+    ) {
+        if (mode == PdfAnalysisMode.SUMMARIZE) {
+            _pdfUiState.value = UiState.Error(
+                "التلخيص الذكي يتطلب تفعيل وضع «الذكاء الاصطناعي»، بينما الوضع المحلي مخصص لاستخراج النصوص والفهارس على الجهاز."
+            )
+            return
+        }
+
+        pdfAnalysisJob?.cancel()
+        pdfAnalysisJob = viewModelScope.launch {
+            _pdfUiState.value = UiState.Loading(
+                progress = 0.10f,
+                statusMessage = "جاري المعالجة المحلية بدون إنترنت..."
+            )
+            try {
+                val uri = Uri.parse(doc.uriString)
+                if (mode == PdfAnalysisMode.TOC) {
+                    val toc = localTextExtractor.extractOutlineTocLocally(context, uri)
+                    _pdfUiState.value = UiState.Success(toc, "فهرس المحتويات (استخراج محلي)")
+                    return@launch
+                }
+
+                val pagesToExtract = if (usePageRange) {
+                    when (val validation = LocalPdfRepository.validatePageRange(startPageInput, endPageInput, doc.pageCount)) {
+                        is PageRangeValidationResult.Invalid -> {
+                            _pdfUiState.value = UiState.Error(validation.errorMessage)
+                            return@launch
+                        }
+                        is PageRangeValidationResult.Valid -> (validation.startPage..validation.endPage).toList()
+                    }
+                } else {
+                    (1..minOf(doc.pageCount, 30)).toList()
+                }
+
+                val extracted = localTextExtractor.extractPagesLocally(
+                    context = context,
+                    uri = uri,
+                    pageNumbers = pagesToExtract,
+                    onPageProcessed = { current, total, pageNum ->
+                        val fraction = (current.toFloat() / total.coerceAtLeast(1).toFloat()).coerceIn(0.05f, 0.98f)
+                        _pdfUiState.value = UiState.Loading(
+                            progress = fraction,
+                            statusMessage = "جاري استخراج الصفحة $pageNum محلياً...",
+                            currentPage = current,
+                            totalPages = total
+                        )
+                    }
+                )
+                val formatted = LocalTextExtractor.formatLocalRangeSummary(extracted)
+                if (formatted.isNotBlank()) {
+                    val title = if (!usePageRange && doc.pageCount > 30) {
+                        "النصوص المستخرجة محلياً (أول 30 صفحة — استخدم المعالجة المتسلسلة للكتاب كاملاً)"
+                    } else {
+                        "النصوص المستخرجة محلياً (بدون ذكاء اصطناعي)"
+                    }
+                    _pdfUiState.value = UiState.Success(formatted, title)
+                } else {
+                    _pdfUiState.value = UiState.Error("تعذر استخراج نصوص من هذا النطاق محلياً.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Local PDF extraction failed", e)
+                _pdfUiState.value = UiState.Error(e.localizedMessage ?: "حدث خطأ أثناء الاستخراج المحلي للـ PDF.")
+            }
+        }
+    }
+
+    fun analyzeImageLocally(context: Context, uri: Uri) {
+        imageAnalysisJob?.cancel()
+        imageAnalysisJob = viewModelScope.launch {
+            _imageUiState.value = UiState.Loading(
+                progress = 0.25f,
+                statusMessage = "جاري قراءة الصورة واستخراج النص محلياً..."
+            )
+            try {
+                val result = localTextExtractor.extractImageTextLocally(context, uri)
+                _imageUiState.value = UiState.Success(
+                    resultText = result.text,
+                    title = if (result.hasDetectedText) {
+                        "النص المستخرج محلياً (بدون ذكاء اصطناعي)"
+                    } else {
+                        "نتيجة الفحص المحلي"
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Local image OCR failed", e)
+                _imageUiState.value = UiState.Error(e.localizedMessage ?: "تعذر قراءة الصورة محلياً.")
             }
         }
     }

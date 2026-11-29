@@ -18,10 +18,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.viewmodel.BookAnalyzerViewModel
 import com.example.viewmodel.UiState
@@ -31,7 +33,7 @@ import com.example.viewmodel.UiState
 fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
     val context = LocalContext.current
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
-    val uiState by viewModel.imageUiState.collectAsState()
+    val uiState by viewModel.imageUiState.collectAsStateWithLifecycle()
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showCamera by remember { mutableStateOf(false) }
@@ -154,12 +156,26 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                 Button(
                     onClick = { viewModel.analyzeImage(context, selectedImageUri!!, "OCR_DIACRITICS") },
                     enabled = !isBusy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_image_ocr_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.TextFields, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("استخراج النص مع التشكيل الكامل (التشكيل الدقيق)")
+                    Text("استخراج النص مع التشكيل الكامل (AI)")
+                }
+
+                OutlinedButton(
+                    onClick = { viewModel.analyzeImageLocally(context, selectedImageUri!!) },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("local_image_ocr_button")
+                ) {
+                    Icon(Icons.Default.OfflineBolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("استخراج محلي بدون ذكاء اصطناعي (إنجليزي)")
                 }
 
                 Row(
@@ -239,7 +255,7 @@ fun ImageOcrScreen(viewModel: BookAnalyzerViewModel) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = "نسخ النص")
                                 }
                             }
-                            Divider()
+                            HorizontalDivider()
                             Text(
                                 text = state.resultText,
                                 style = MaterialTheme.typography.bodyLarge,

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfRepository
 import com.example.pdf.PdfAnalysisMode
 import com.example.pdf.rememberPdfPickerLauncher
@@ -84,6 +85,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
     val batchProgress by viewModel.batchProgress.collectAsStateWithLifecycle()
     val isBatchRunning by viewModel.isBatchRunning.collectAsStateWithLifecycle()
     val batchErrorMessage by viewModel.batchErrorMessage.collectAsStateWithLifecycle()
+    val engineMode by viewModel.engineMode.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -253,6 +255,12 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                         onNextPage = { viewModel.loadPreviewPage(context, currentPreviewPage + 1) }
                     )
 
+                    EngineModeSelectorCard(
+                        selectedMode = engineMode,
+                        enabled = !isBatchRunning && uiState !is UiState.Loading,
+                        onSelectMode = { viewModel.setEngineMode(it) }
+                    )
+
                     FullBookBatchCard(
                         document = doc,
                         deviceProfile = deviceBatchProfile,
@@ -261,11 +269,12 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                         batchProgress = batchProgress,
                         isBatchRunning = isBatchRunning,
                         batchErrorMessage = batchErrorMessage,
+                        engineMode = engineMode,
                         onStartOrResume = {
-                            viewModel.startOrResumeFullBookExtraction(context, PdfAnalysisMode.EXTRACT_TEXT)
+                            viewModel.startOrResumeFullBookExtraction(context, PdfAnalysisMode.EXTRACT_TEXT, engineMode)
                         },
                         onPause = { viewModel.pauseFullBookExtraction() },
-                        onRetryFailed = { viewModel.retryFailedPages(context) },
+                        onRetryFailed = { viewModel.retryFailedPages(context, engineMode) },
                         onResetJob = { viewModel.resetFullBookJob(context) },
                         onCopyMerged = {
                             val merged = viewModel.buildMergedBookText(asMarkdown = false)
@@ -306,6 +315,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                     )
 
                     val isBusy = uiState is UiState.Loading || isBatchRunning
+                    val isLocalMode = engineMode == ExtractionEngineMode.LOCAL_OFFLINE
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -317,7 +327,8 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                                     mode = PdfAnalysisMode.TOC,
                                     usePageRange = usePageRange,
                                     startPageInput = startPage,
-                                    endPageInput = endPage
+                                    endPageInput = endPage,
+                                    engineMode = engineMode
                                 )
                             },
                             enabled = !isBusy,
@@ -328,7 +339,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                         ) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("استخراج الفهرس")
+                            Text(if (isLocalMode) "فهرس محلي" else "استخراج الفهرس")
                         }
 
                         Button(
@@ -338,17 +349,18 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                                     mode = PdfAnalysisMode.SUMMARIZE,
                                     usePageRange = usePageRange,
                                     startPageInput = startPage,
-                                    endPageInput = endPage
+                                    endPageInput = endPage,
+                                    engineMode = engineMode
                                 )
                             },
-                            enabled = !isBusy,
+                            enabled = !isBusy && !isLocalMode,
                             modifier = Modifier
                                 .weight(1.0f)
                                 .testTag("analyze_summary_button")
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("تلخيص شامل")
+                            Text(if (isLocalMode) "تلخيص (AI فقط)" else "تلخيص شامل")
                         }
                     }
 
@@ -359,7 +371,8 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                                 mode = PdfAnalysisMode.EXTRACT_TEXT,
                                 usePageRange = usePageRange,
                                 startPageInput = startPage,
-                                endPageInput = endPage
+                                endPageInput = endPage,
+                                engineMode = engineMode
                             )
                         },
                         enabled = !isBusy,
@@ -370,7 +383,13 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
                     ) {
                         Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("استخراج النصوص وتنظيمها (للنطاق)")
+                        Text(
+                            if (isLocalMode) {
+                                "استخراج النصوص محلياً (للنطاق)"
+                            } else {
+                                "استخراج النصوص وتنظيمها (للنطاق)"
+                            }
+                        )
                     }
                 }
 

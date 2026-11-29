@@ -29,8 +29,105 @@ data class BatchProgressUpdate(
 class BookBatchRunner(
     private val pdfRepository: LocalPdfRepository,
     private val extractionRepository: BookExtractionRepository,
-    private val structuredModelProvider: () -> GenerativeModel
+    private val structuredModelProvider: () -> GenerativeModel,
+    private val localTextExtractor: LocalTextExtractor = LocalTextExtractor()
 ) {
+    suspend fun executeLocalQueue(
+        context: Context,
+        document: LocalPdfDocument,
+        pageQueue: List<Int>,
+        chunkSize: Int = 5,
+        onProgress: (BatchProgressUpdate) -> Unit
+    ) {
+        val uri = Uri.parse(document.uriString)
+        val pendingQueue = ArrayDeque(pageQueue)
+        val jobSnapshot = extractionRepository.getJob(document.uriString)
+        var completedCount = jobSnapshot?.completedPages ?: 0
+        var failedCount = jobSnapshot?.failedPages ?: 0
+        val profileLabel = "استخراج محلي على الجهاز ($chunkSize صفحات/دفعة)"
+
+        try {
+            while (pendingQueue.isNotEmpty()) {
+                val batchPages = mutableListOf<Int>()
+                repeat(chunkSize.coerceAtLeast(1)) {
+                    if (pendingQueue.isNotEmpty()) {
+                        batchPages.add(pendingQueue.removeFirst())
+                    }
+                }
+
+                onProgress(
+                    BatchProgressUpdate(
+                        currentBatchPages = batchPages,
+                        statusMessage = "جاري الاستخراج المحلي للصفحات (${batchPages.first()}–${batchPages.last()})...",
+                        completedPages = completedCount,
+                        totalPages = document.pageCount,
+                        failedPages = failedCount,
+                        deviceProfileLabel = profileLabel
+                    )
+                )
+
+                val extractedResults = localTextExtractor.extractPagesLocally(
+                    context = context,
+                    uri = uri,
+                    pageNumbers = batchPages
+                )
+
+                val pageEntities = extractedResults.map { res ->
+                    ExtractedPageEntity(
+                        jobUri = document.uriString,
+                        pageNumber = res.pageNumber,
+                        status = ExtractedPageStatus.DONE.name,
+                        extractedText = res.text,
+                        isEmptyPage = res.isEmpty
+                    )
+                }
+
+                val updatedJob = extractionRepository.savePagesAndRefreshJob(
+                    jobUri = document.uriString,
+                    pages = pageEntities,
+                    statusOverride = if (pendingQueue.isEmpty()) null else ExtractionJobStatus.RUNNING,
+                    lastError = null
+                )
+                completedCount = updatedJob?.completedPages ?: completedCount
+                failedCount = updatedJob?.failedPages ?: failedCount
+
+                onProgress(
+                    BatchProgressUpdate(
+                        currentBatchPages = batchPages,
+                        statusMessage = if (pendingQueue.isEmpty()) {
+                            "اكتمل الاستخراج المحلي للكتاب"
+                        } else {
+                            "تم حفظ حتى الصفحة ${batchPages.last()} محلياً"
+                        },
+                        completedPages = completedCount,
+                        totalPages = document.pageCount,
+                        failedPages = failedCount,
+                        deviceProfileLabel = profileLabel
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                extractionRepository.markJobStatus(
+                    jobUri = document.uriString,
+                    status = ExtractionJobStatus.PAUSED,
+                    lastError = null
+                )
+            }
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Local batch runner failed", e)
+            withContext(NonCancellable) {
+                extractionRepository.markJobStatus(
+                    jobUri = document.uriString,
+                    status = ExtractionJobStatus.FAILED,
+                    lastError = e.localizedMessage ?: "فشل الاستخراج المحلي."
+                )
+            }
+            throw e
+        }
+    }
+
     suspend fun executeQueue(
         context: Context,
         document: LocalPdfDocument,

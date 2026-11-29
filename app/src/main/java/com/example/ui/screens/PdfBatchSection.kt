@@ -53,6 +53,7 @@ import com.example.data.local.ExtractedPageEntity
 import com.example.data.local.ExtractionJobStatus
 import com.example.pdf.BatchProgressUpdate
 import com.example.pdf.DeviceBatchProfile
+import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfDocument
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,7 +73,8 @@ fun FullBookBatchCard(
     onCopyMerged: () -> Unit,
     onExportTxt: () -> Unit,
     onExportMarkdown: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    engineMode: ExtractionEngineMode = ExtractionEngineMode.AI_CLOUD
 ) {
     val totalPages = activeJob?.totalPages ?: document.pageCount
     val completedPages = activeJob?.completedPages ?: batchProgress?.completedPages ?: 0
@@ -112,12 +114,20 @@ fun FullBookBatchCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "استخراج الكتاب كاملاً بدُفعات ذكية",
+                        text = if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+                            "استخراج الكتاب كاملاً محلياً (بدون إنترنت)"
+                        } else {
+                            "استخراج الكتاب كاملاً بدُفعات ذكية"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = deviceProfile?.profileLabelAr ?: "حفظ تلقائي للاستئناف والتصدير",
+                        text = if (engineMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+                            "معالجة مباشرة على الجهاز + حفظ في قاعدة البيانات"
+                        } else {
+                            deviceProfile?.profileLabelAr ?: "حفظ تلقائي للاستئناف والتصدير"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("device_batch_profile_text")
@@ -214,7 +224,13 @@ fun FullBookBatchCard(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (completedPages > 0) "استئناف الاستخراج" else "بدء استخراج الكتاب كاملاً")
+                        Text(
+                            when {
+                                completedPages > 0 -> "استئناف الاستخراج"
+                                engineMode == ExtractionEngineMode.LOCAL_OFFLINE -> "بدء الاستخراج المحلي للكتاب"
+                                else -> "بدء استخراج الكتاب كاملاً"
+                            }
+                        )
                     }
                 }
 

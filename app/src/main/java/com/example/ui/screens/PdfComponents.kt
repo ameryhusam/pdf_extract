@@ -20,9 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfDocument
 import com.example.pdf.LocalPdfRepository
 import com.example.viewmodel.UiState
@@ -452,3 +455,78 @@ fun AnalysisProgressCard(
     }
 }
 
+@Composable
+fun EngineModeSelectorCard(
+    selectedMode: ExtractionEngineMode,
+    enabled: Boolean,
+    onSelectMode: (ExtractionEngineMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("engine_mode_selector_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "محرك الاستخراج والتحليل:",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedMode == ExtractionEngineMode.AI_CLOUD,
+                    onClick = { onSelectMode(ExtractionEngineMode.AI_CLOUD) },
+                    enabled = enabled,
+                    label = { Text(ExtractionEngineMode.AI_CLOUD.shortLabelAr) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("engine_mode_ai_chip")
+                )
+                FilterChip(
+                    selected = selectedMode == ExtractionEngineMode.LOCAL_OFFLINE,
+                    onClick = { onSelectMode(ExtractionEngineMode.LOCAL_OFFLINE) },
+                    enabled = enabled,
+                    label = { Text(ExtractionEngineMode.LOCAL_OFFLINE.shortLabelAr) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.OfflineBolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("engine_mode_local_chip")
+                )
+            }
+            Text(
+                text = if (selectedMode == ExtractionEngineMode.LOCAL_OFFLINE) {
+                    "يعمل محلياً بدون إنترنت: يستخرج النصوص العربية والإنجليزية من ملفات PDF النصية، والإنجليزية من الصفحات المصوّرة."
+                } else {
+                    "يستخدم الذكاء الاصطناعي السحابي: يدعم النصوص المصوّرة العربية بدقة مع التشكيل والتلخيص واستخراج الفهارس."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("engine_mode_description")
+            )
+        }
+    }
+}

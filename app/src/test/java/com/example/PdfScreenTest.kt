@@ -17,16 +17,19 @@ import com.example.data.local.ExtractedPageStatus
 import com.example.data.local.ExtractionJobStatus
 import com.example.pdf.BatchProgressUpdate
 import com.example.pdf.DeviceBatchProfile
+import com.example.pdf.ExtractionEngineMode
 import com.example.pdf.LocalPdfDocument
 import com.example.pdf.LocalPdfRepository
 import com.example.pdf.PdfAnalysisMode
 import com.example.ui.screens.AnalysisProgressCard
+import com.example.ui.screens.EngineModeSelectorCard
 import com.example.ui.screens.FullBookBatchCard
 import com.example.ui.screens.PageRangeSelectorSection
 import com.example.ui.screens.PdfMetadataAndPreviewCard
 import com.example.ui.screens.PdfScreen
 import com.example.viewmodel.BookAnalyzerViewModel
 import com.example.viewmodel.UiState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -297,5 +300,52 @@ class PdfScreenTest {
 
         composeTestRule.onNodeWithTag("retry_failed_pages_button").performScrollTo().performClick()
         assertTrue(retried)
+    }
+
+    @Test
+    fun `EngineModeSelectorCard switches between AI and Local Offline modes`() {
+        var selected: ExtractionEngineMode? = null
+        composeTestRule.setContent {
+            MaterialTheme {
+                EngineModeSelectorCard(
+                    selectedMode = ExtractionEngineMode.AI_CLOUD,
+                    enabled = true,
+                    onSelectMode = { selected = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("engine_mode_ai_chip").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("engine_mode_local_chip").performClick()
+        assertEquals(ExtractionEngineMode.LOCAL_OFFLINE, selected)
+    }
+
+    @Test
+    fun `FullBookBatchCard displays local offline labels when LOCAL_OFFLINE engine is active`() {
+        val doc = LocalPdfDocument("content://docs/local", "كتاب_رقمي.pdf", 12L * 1024L * 1024L, 50)
+        composeTestRule.setContent {
+            MaterialTheme {
+                FullBookBatchCard(
+                    document = doc,
+                    deviceProfile = null,
+                    activeJob = null,
+                    extractedPages = emptyList(),
+                    batchProgress = null,
+                    isBatchRunning = false,
+                    batchErrorMessage = null,
+                    onStartOrResume = {},
+                    onPause = {},
+                    onRetryFailed = {},
+                    onResetJob = {},
+                    onCopyMerged = {},
+                    onExportTxt = {},
+                    onExportMarkdown = {},
+                    engineMode = ExtractionEngineMode.LOCAL_OFFLINE
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("استخراج الكتاب كاملاً محلياً (بدون إنترنت)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("بدء الاستخراج المحلي للكتاب").assertIsDisplayed()
     }
 }

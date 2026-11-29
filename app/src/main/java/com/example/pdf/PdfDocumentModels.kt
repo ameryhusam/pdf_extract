@@ -6,6 +6,11 @@ enum class PdfAnalysisMode(val labelAr: String) {
     EXTRACT_TEXT("النصوص المستخرجة")
 }
 
+enum class ExtractionEngineMode(val labelAr: String, val shortLabelAr: String) {
+    AI_CLOUD("الذكاء الاصطناعي (AI)", "ذكاء اصطناعي"),
+    LOCAL_OFFLINE("استخراج محلي (بدون ذكاء اصطناعي)", "محلي")
+}
+
 data class LocalPdfDocument(
     val uriString: String,
     val displayName: String,
