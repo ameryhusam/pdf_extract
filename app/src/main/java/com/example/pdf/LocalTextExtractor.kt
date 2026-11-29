@@ -230,7 +230,7 @@ class LocalTextExtractor(
             ?: throw IllegalStateException("تعذر قراءة الصورة من الذاكرة.")
 
         try {
-            val recognized = normalizeExtractedPdfText(imageOcrEngine.recognizeText(bitmap))
+            val recognized = normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
             if (recognized.isNotBlank()) {
                 LocalImageOcrResult(text = recognized, hasDetectedText = true)
             } else {
