@@ -18,7 +18,7 @@ data class LocalPdfDocument(
     val mimeType: String = "application/pdf",
     val lastOpenedAt: Long = System.currentTimeMillis()
 ) {
-    val requiresPageRangeForAi: Boolean
+    val requiresPageRangeForLocalProcessing: Boolean
         get() = sizeBytes > LocalPdfRepository.MAX_INLINE_PDF_BYTES
 }
 
