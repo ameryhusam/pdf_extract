@@ -318,7 +318,7 @@ class PdfScreenTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("engine_mode_selector_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("وضع التشغيل المحلي").assertIsDisplayed()
-        composeTestRule.onNodeWithText("المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي وفهرس الإشارات المرجعية، وOCR المحلي للصور.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي، وOCR العربي والإنجليزي للصور وصفحات PDF المصوّرة، واستخراج الإشارات المرجعية.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("engine_mode_ai_chip").assertDoesNotExist()
     }
 
