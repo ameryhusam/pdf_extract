@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -304,21 +305,21 @@ class PdfScreenTest {
     }
 
     @Test
-    fun `EngineModeSelectorCard switches between AI and Local Offline modes`() {
-        var selected: ExtractionEngineMode? = null
+    fun `EngineModeSelectorCard shows the local-only mode and does not offer cloud AI`() {
         composeTestRule.setContent {
             MaterialTheme {
                 EngineModeSelectorCard(
-                    selectedMode = ExtractionEngineMode.AI_CLOUD,
+                    selectedMode = ExtractionEngineMode.LOCAL_OFFLINE,
                     enabled = true,
-                    onSelectMode = { selected = it }
+                    onSelectMode = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("engine_mode_ai_chip").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("engine_mode_local_chip").performClick()
-        assertEquals(ExtractionEngineMode.LOCAL_OFFLINE, selected)
+        composeTestRule.onNodeWithTag("engine_mode_selector_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("وضع التشغيل المحلي").assertIsDisplayed()
+        composeTestRule.onNodeWithText("المعالجة تتم على الجهاز دون Firebase أو اتصال بخدمة ذكاء اصطناعي. يدعم استخراج النص من PDF الرقمي وفهرس الإشارات المرجعية، وOCR المحلي للصور.").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("engine_mode_ai_chip").assertDoesNotExist()
     }
 
     @Test
