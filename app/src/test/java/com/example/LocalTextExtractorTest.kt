@@ -153,7 +153,6 @@ class LocalTextExtractorTest {
         val runner = BookBatchRunner(
             pdfRepository = LocalPdfRepository(),
             extractionRepository = extractionRepo,
-            structuredModelProvider = { error("Cloud model must not be called during local queue") },
             localTextExtractor = extractor
         )
 
