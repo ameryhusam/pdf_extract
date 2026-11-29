@@ -638,15 +638,3 @@ class BookAnalyzerViewModel(
         _chatMessages.value = currentList
     }
 }
-}
-                val reply = response.text ?: "عذراً، لم أتمكن من الرد."
-                currentList.add(ChatState.Message("model", reply))
-                _chatMessages.value = currentList.toList()
-            } catch (e: Exception) {
-                Log.e(TAG, "Chat error", e)
-                currentList.add(ChatState.Message("model", "عذراً، حدث خطأ في الاتصال بالذكاء الاصطناعي."))
-                _chatMessages.value = currentList.toList()
-            }
-        }
-    }
-}
