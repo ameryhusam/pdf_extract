@@ -10,6 +10,7 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -101,11 +102,13 @@ class LocalTextExtractor(
                             context,
                             uri,
                             pageNumber - 1,
-                            1440
+                            1600
                         )
                         val ocrText = if (bitmap != null) {
                             try {
                                 normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 Log.w(TAG, "Local OCR failed on page $pageNumber", e)
                                 throw IOException("تعذر التعرف الضوئي على الصفحة $pageNumber. تحقق من توفر نماذج OCR العربية والإنجليزية.", e)
@@ -183,14 +186,14 @@ class LocalTextExtractor(
                     val text = if (embeddedText.isNotBlank()) {
                         embeddedText
                     } else {
-                        val bitmap = runCatching {
-                            pageRenderer(context, uri, pageNum - 1, 1600)
-                        }.getOrNull()
+                        val bitmap = pageRenderer(context, uri, pageNum - 1, 1600)
                         if (bitmap == null) {
                             ""
                         } else {
                             try {
                                 normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 Log.w(TAG, "Local OCR failed while scanning TOC page $pageNum", e)
                                 throw IOException("تعذر فحص الصفحة المصوّرة $pageNum لاستخراج الفهرس.", e)
