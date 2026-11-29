@@ -2,7 +2,6 @@ package com.example.pdf
 
 import android.app.ActivityManager
 import android.content.Context
-import com.google.firebase.ai.type.Schema
 import org.json.JSONObject
 
 data class DeviceBatchProfile(
@@ -53,23 +52,6 @@ object AdaptiveBatchSizer {
                 profileLabelAr = "وضع عالي الدقة (4 صفحات/دفعة)"
             )
         }
-    }
-
-    fun buildBatchExtractionSchema(): Schema {
-        return Schema.obj(
-            properties = mapOf(
-                "pages" to Schema.array(
-                    items = Schema.obj(
-                        properties = mapOf(
-                            "pageNumber" to Schema.integer(description = "1-based page number matching the provided page"),
-                            "text" to Schema.string(description = "Accurate extracted text for this page preserving Arabic diacritics, English words, and structure"),
-                            "isEmpty" to Schema.boolean(description = "True only if the page has no readable text")
-                        )
-                    ),
-                    description = "Ordered list of extracted results for every page in this batch"
-                )
-            )
-        )
     }
 
     fun buildStructuredBatchPrompt(
