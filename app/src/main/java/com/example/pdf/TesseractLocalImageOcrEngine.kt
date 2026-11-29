@@ -28,7 +28,7 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
                 val engine = api ?: initialize(context.applicationContext).also { api = it }
                 try {
                     engine.setImage(bitmap)
-                    engine.uTF8Text.orEmpty().trim()
+                    engine.getUTF8Text().orEmpty().trim()
                 } finally {
                     engine.clear()
                 }
