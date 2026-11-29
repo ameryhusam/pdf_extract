@@ -107,8 +107,8 @@ class LocalTextExtractor(
                             try {
                                 normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
                             } catch (e: Exception) {
-                                Log.w(TAG, "Local OCR failed on page $pageNumber: ${e.message}")
-                                ""
+                                Log.w(TAG, "Local OCR failed on page $pageNumber", e)
+                                throw IOException("تعذر التعرف الضوئي على الصفحة $pageNumber. تحقق من توفر نماذج OCR العربية والإنجليزية.", e)
                             } finally {
                                 bitmap.recycle()
                             }
@@ -192,8 +192,8 @@ class LocalTextExtractor(
                             try {
                                 normalizeExtractedPdfText(imageOcrEngine.recognizeText(context, bitmap))
                             } catch (e: Exception) {
-                                Log.w(TAG, "Local OCR failed while scanning TOC page $pageNum: ${e.message}")
-                                ""
+                                Log.w(TAG, "Local OCR failed while scanning TOC page $pageNum", e)
+                                throw IOException("تعذر فحص الصفحة المصوّرة $pageNum لاستخراج الفهرس.", e)
                             } finally {
                                 bitmap.recycle()
                             }
@@ -217,7 +217,7 @@ class LocalTextExtractor(
                     }.trimEnd()
                 }
 
-                "لم يتم العثور على فهرس علامات مرجعية أو طبقة نصية للعناوين في هذا الملف (قد يكون ملفاً مصوّراً باللغة العربية). لا يتوفر استخراج الفهرس من الصفحات العربية المصوّرة في الوضع المحلي الحالي."
+                "لم يتم العثور على فهرس أو عناوين واضحة في الصفحات الرقمية أو المصوّرة التي تم فحصها محلياً."
             }
         } ?: throw IOException("تعذر فتح مجرى القراءة لملف الـ PDF.")
     }
