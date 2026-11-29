@@ -15,9 +15,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firebase App Check with launch intent before any UI or Firebase operations
-        configureAppCheck(this, intent)
-
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
