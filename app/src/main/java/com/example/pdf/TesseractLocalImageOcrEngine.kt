@@ -27,6 +27,7 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
             mutex.withLock {
                 val engine = api ?: initialize(context.applicationContext).also { api = it }
                 try {
+                    engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                     engine.setImage(bitmap)
                     engine.getUTF8Text().orEmpty().trim()
                 } finally {
@@ -46,7 +47,7 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
         copyBundledModel(context, tessdataDir, "eng.traineddata", ENGLISH_MODEL_BYTES)
 
         val engine = TessBaseAPI()
-        if (!engine.init(dataRoot.absolutePath, "ara+eng")) {
+        if (!engine.init(dataRoot.absolutePath, "ara+eng", TessBaseAPI.OEM_LSTM_ONLY)) {
             engine.recycle()
             throw IOException("تعذر تهيئة محرك OCR العربي والإنجليزي. تحقق من تضمين نماذج اللغة داخل التطبيق.")
         }
