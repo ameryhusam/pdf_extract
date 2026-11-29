@@ -19,7 +19,7 @@ data class LocalPdfDocument(
     val lastOpenedAt: Long = System.currentTimeMillis()
 ) {
     val requiresPageRangeForLocalProcessing: Boolean
-        get() = sizeBytes > LocalPdfRepository.MAX_INLINE_PDF_BYTES
+        get() = sizeBytes > LocalPdfRepository.MAX_LOCAL_PAGE_RANGE_BYTES
 }
 
 sealed interface PdfLoadResult {
