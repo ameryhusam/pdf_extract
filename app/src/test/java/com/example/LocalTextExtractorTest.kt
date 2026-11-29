@@ -134,7 +134,7 @@ class LocalTextExtractorTest {
         )
         val missing = emptyExtractor.extractImageTextLocally(context, Uri.fromFile(imageFile))
         assertFalse(missing.hasDetectedText)
-        assertTrue(missing.text.contains("الذكاء الاصطناعي"))
+        assertTrue(missing.text.contains("محرك التعرف الضوئي المحلي"))
     }
 
     @Test
