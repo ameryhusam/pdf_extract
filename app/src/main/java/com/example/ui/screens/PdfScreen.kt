@@ -102,7 +102,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
 
     LaunchedEffect(selectedPdf?.uriString) {
         selectedPdf?.let { doc ->
-            usePageRange = doc.requiresPageRangeForAi
+            usePageRange = doc.requiresPageRangeForLocalProcessing
             startPage = "1"
             endPage = minOf(doc.pageCount, LocalPdfRepository.MAX_PAGES_PER_IMAGE_BATCH).toString()
         }
@@ -385,7 +385,7 @@ fun PdfScreen(viewModel: BookAnalyzerViewModel) {
 
                     PageRangeSelectorSection(
                         totalPages = doc.pageCount,
-                        forcePageRange = doc.requiresPageRangeForAi,
+                        forcePageRange = doc.requiresPageRangeForLocalProcessing,
                         usePageRange = usePageRange,
                         onTogglePageRange = { usePageRange = it },
                         startPage = startPage,
