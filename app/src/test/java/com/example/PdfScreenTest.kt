@@ -110,7 +110,7 @@ class PdfScreenTest {
         val largeDoc = LocalPdfDocument(
             uriString = "content://docs/huge",
             displayName = "موسوعة_كبيرة.pdf",
-            sizeBytes = LocalPdfRepository.MAX_INLINE_PDF_BYTES + 1024L,
+            sizeBytes = LocalPdfRepository.MAX_LOCAL_PAGE_RANGE_BYTES + 1024L,
             pageCount = 500
         )
         assert(largeDoc.requiresPageRangeForLocalProcessing)
