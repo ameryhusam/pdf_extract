@@ -137,6 +137,32 @@ val downloadTesseractModels by tasks.registering {
         logger.lifecycle("Downloaded and verified OCR model: $fileName")
       }
     }
+
+    // Apache-2.0 requires redistributing a copy of the model license with the app.
+    val licenseTarget = generatedAssets.resolve("OCR_MODEL_LICENSE.txt")
+    val expectedLicenseSize = 11_358L
+    val expectedLicenseGitSha = "d645695673349e3947e8e5ae42332d0ac3164cd7"
+    if (!(licenseTarget.isFile && licenseTarget.length() == expectedLicenseSize &&
+          gitBlobSha1(licenseTarget) == expectedLicenseGitSha)) {
+      val licenseUrl = java.net.URL(
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/LICENSE"
+      )
+      val temporaryLicense = generatedAssets.resolve("OCR_MODEL_LICENSE.txt.download")
+      val connection = licenseUrl.openConnection().apply {
+        connectTimeout = 30_000
+        readTimeout = 120_000
+      }
+      connection.getInputStream().use { input ->
+        temporaryLicense.outputStream().use { output -> input.copyTo(output) }
+      }
+      check(temporaryLicense.length() == expectedLicenseSize &&
+        gitBlobSha1(temporaryLicense) == expectedLicenseGitSha) {
+        "OCR model license integrity check failed"
+      }
+      check(temporaryLicense.renameTo(licenseTarget)) {
+        "Unable to install OCR model license"
+      }
+    }
   }
 }
 
