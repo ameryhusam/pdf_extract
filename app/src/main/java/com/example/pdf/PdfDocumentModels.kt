@@ -7,7 +7,6 @@ enum class PdfAnalysisMode(val labelAr: String) {
 }
 
 enum class ExtractionEngineMode(val labelAr: String, val shortLabelAr: String) {
-    AI_CLOUD("الذكاء الاصطناعي (AI)", "ذكاء اصطناعي"),
     LOCAL_OFFLINE("استخراج محلي (بدون ذكاء اصطناعي)", "محلي")
 }
 
