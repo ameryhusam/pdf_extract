@@ -78,7 +78,7 @@ class LocalTextExtractorTest {
             pdfRepository = LocalPdfRepository(),
             imageOcrEngine = LocalImageOcrEngine { _, _ ->
                 ocrCalls++
-                "Scanned English Page Two"
+                "الصفحة المصوّرة الثانية — Scanned English Page Two"
             },
             pageRenderer = { _, _, _, _ -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888) }
         )
@@ -96,7 +96,7 @@ class LocalTextExtractorTest {
         assertFalse(results[0].isEmpty)
 
         assertEquals(2, results[1].pageNumber)
-        assertEquals("Scanned English Page Two", results[1].text)
+        assertEquals("الصفحة المصوّرة الثانية — Scanned English Page Two", results[1].text)
         assertTrue(results[1].usedOcrFallback)
         assertEquals(1, ocrCalls)
     }
@@ -123,18 +123,18 @@ class LocalTextExtractorTest {
         }
 
         val withTextExtractor = LocalTextExtractor(
-            imageOcrEngine = LocalImageOcrEngine { _, _ -> "Offline Arabic/English Text" }
+            imageOcrEngine = LocalImageOcrEngine { _, _ -> "هذا نص عربي — Offline English Text" }
         )
         val found = withTextExtractor.extractImageTextLocally(context, Uri.fromFile(imageFile))
         assertTrue(found.hasDetectedText)
-        assertEquals("Offline Arabic/English Text", found.text)
+        assertEquals("هذا نص عربي — Offline English Text", found.text)
 
         val emptyExtractor = LocalTextExtractor(
             imageOcrEngine = LocalImageOcrEngine { _, _ -> "" }
         )
         val missing = emptyExtractor.extractImageTextLocally(context, Uri.fromFile(imageFile))
         assertFalse(missing.hasDetectedText)
-        assertTrue(missing.text.contains("محرك التعرف الضوئي المحلي"))
+        assertTrue(missing.text.contains("لم يتم اكتشاف نص عربي أو إنجليزي"))
     }
 
     @Test
