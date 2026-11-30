@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 /**
  * Fully on-device OCR using the Arabic and English LSTM models bundled in the APK.
@@ -43,8 +44,14 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
             throw IOException("تعذر إنشاء مجلد بيانات OCR المحلي.")
         }
 
-        copyBundledModel(context, tessdataDir, "ara.traineddata", ARABIC_MODEL_BYTES)
-        copyBundledModel(context, tessdataDir, "eng.traineddata", ENGLISH_MODEL_BYTES)
+        copyBundledModel(
+            context, tessdataDir, "ara.traineddata",
+            ARABIC_MODEL_BYTES, ARABIC_MODEL_GIT_BLOB_SHA1
+        )
+        copyBundledModel(
+            context, tessdataDir, "eng.traineddata",
+            ENGLISH_MODEL_BYTES, ENGLISH_MODEL_GIT_BLOB_SHA1
+        )
 
         val engine = TessBaseAPI()
         if (!engine.init(dataRoot.absolutePath, "ara+eng", TessBaseAPI.OEM_LSTM_ONLY)) {
@@ -58,31 +65,57 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
         context: Context,
         destinationDirectory: File,
         fileName: String,
-        expectedBytes: Long
+        expectedBytes: Long,
+        expectedGitBlobSha1: String
     ) {
         val destination = File(destinationDirectory, fileName)
-        if (destination.isFile && destination.length() == expectedBytes) return
+        if (destination.isFile &&
+            destination.length() == expectedBytes &&
+            gitBlobSha1(destination) == expectedGitBlobSha1
+        ) {
+            return
+        }
 
         val temporary = File(destinationDirectory, "$fileName.tmp")
-        context.assets.open("tessdata/$fileName").use { input ->
-            temporary.outputStream().use { output -> input.copyTo(output) }
-        }
-        if (temporary.length() != expectedBytes) {
+        try {
+            context.assets.open("tessdata/$fileName").use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (temporary.length() != expectedBytes ||
+                gitBlobSha1(temporary) != expectedGitBlobSha1
+            ) {
+                throw IOException("ملف نموذج OCR تالف أو غير مكتمل: $fileName")
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw IOException("تعذر استبدال نموذج OCR: $fileName")
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IOException("تعذر تثبيت نموذج OCR: $fileName")
+            }
+        } catch (error: Exception) {
             temporary.delete()
-            throw IOException("ملف نموذج OCR غير مكتمل: $fileName")
+            throw error
         }
-        if (destination.exists() && !destination.delete()) {
-            temporary.delete()
-            throw IOException("تعذر استبدال نموذج OCR: $fileName")
+    }
+
+    private fun gitBlobSha1(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
+        file.inputStream().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
         }
-        if (!temporary.renameTo(destination)) {
-            temporary.delete()
-            throw IOException("تعذر تثبيت نموذج OCR: $fileName")
-        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private companion object {
         const val ARABIC_MODEL_BYTES = 1_432_056L
         const val ENGLISH_MODEL_BYTES = 4_113_088L
+        const val ARABIC_MODEL_GIT_BLOB_SHA1 = "c8d129c67821c1592cac46836686b057ecc203dc"
+        const val ENGLISH_MODEL_GIT_BLOB_SHA1 = "bbef4675053b5b468cdb477053e28b1c698ba08e"
     }
 }
