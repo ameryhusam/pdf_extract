@@ -130,8 +130,16 @@ val downloadTesseractModels by tasks.registering {
           connectTimeout = 30_000
           readTimeout = 120_000
         }
-        connection.getInputStream().use { input ->
-          temporary.outputStream().use { output -> input.copyTo(output) }
+        try {
+          val responseCode = connection.responseCode
+          check(responseCode in 200..299) {
+            "HTTP $responseCode while downloading OCR model $fileName"
+          }
+          connection.inputStream.use { input ->
+            temporary.outputStream().use { output -> input.copyTo(output) }
+          }
+        } finally {
+          connection.disconnect()
         }
         check(temporary.length() == expectedSize) {
           "Unexpected size for $fileName: ${temporary.length()} bytes"
@@ -160,8 +168,16 @@ val downloadTesseractModels by tasks.registering {
         connectTimeout = 30_000
         readTimeout = 120_000
       }
-      connection.getInputStream().use { input ->
-        temporaryLicense.outputStream().use { output -> input.copyTo(output) }
+      try {
+        val responseCode = connection.responseCode
+        check(responseCode in 200..299) {
+          "HTTP $responseCode while downloading OCR model license"
+        }
+        connection.inputStream.use { input ->
+          temporaryLicense.outputStream().use { output -> input.copyTo(output) }
+        }
+      } finally {
+        connection.disconnect()
       }
       check(temporaryLicense.length() == expectedLicenseSize &&
         gitBlobSha1(temporaryLicense) == expectedLicenseGitSha) {
