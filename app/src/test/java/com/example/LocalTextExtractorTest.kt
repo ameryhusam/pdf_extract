@@ -162,7 +162,7 @@ class LocalTextExtractorTest {
             uriString = Uri.fromFile(pdfFile).toString(),
             displayName = "offline_book_retry.pdf",
             sizeBytes = pdfFile.length(),
-            pageCount = 2
+            pageCount = 3
         )
         val extractor = LocalTextExtractor(
             imageOcrEngine = LocalImageOcrEngine { _, _ ->
@@ -192,6 +192,8 @@ class LocalTextExtractorTest {
         }
 
         assertEquals(listOf(1, 2), extractionRepo.getFailedPageNumbers(doc.uriString))
+        // Page 3 was not in the failed batch and must still be included in a resume operation.
+        assertEquals(listOf(1, 2, 3), extractionRepo.getRemainingPageNumbers(doc.uriString))
         assertEquals(ExtractionJobStatus.FAILED.name, extractionRepo.getJob(doc.uriString)!!.status)
     }
 
