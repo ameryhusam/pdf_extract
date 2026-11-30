@@ -10,6 +10,7 @@ import com.example.data.local.ExtractionJobStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 private const val TAG = "BookBatchRunner"
 
@@ -39,6 +40,7 @@ class BookBatchRunner(
         val jobSnapshot = extractionRepository.getJob(document.uriString)
         var completedCount = jobSnapshot?.completedPages ?: 0
         var failedCount = jobSnapshot?.failedPages ?: 0
+        var inFlightBatchPages = emptyList<Int>()
         val profileLabel = "استخراج محلي على الجهاز ($chunkSize صفحات/دفعة)"
 
         try {
@@ -50,6 +52,7 @@ class BookBatchRunner(
                     }
                 }
 
+                inFlightBatchPages = batchPages
                 onProgress(
                     BatchProgressUpdate(
                         currentBatchPages = batchPages,
@@ -66,6 +69,13 @@ class BookBatchRunner(
                     uri = uri,
                     pageNumbers = batchPages
                 )
+
+                val extractedPageNumbers = extractedResults.map { it.pageNumber }
+                if (extractedPageNumbers != batchPages) {
+                    throw IOException(
+                        "لم تُستخرج جميع صفحات الدفعة المطلوبة. المطلوب: $batchPages، والمستخرج: $extractedPageNumbers"
+                    )
+                }
 
                 val pageEntities = extractedResults.map { res ->
                     ExtractedPageEntity(
@@ -85,6 +95,7 @@ class BookBatchRunner(
                 )
                 completedCount = updatedJob?.completedPages ?: completedCount
                 failedCount = updatedJob?.failedPages ?: failedCount
+                inFlightBatchPages = emptyList()
 
                 onProgress(
                     BatchProgressUpdate(
@@ -113,11 +124,30 @@ class BookBatchRunner(
         } catch (e: Exception) {
             Log.e(TAG, "Local batch runner failed", e)
             withContext(NonCancellable) {
-                extractionRepository.markJobStatus(
-                    jobUri = document.uriString,
-                    status = ExtractionJobStatus.FAILED,
-                    lastError = e.localizedMessage ?: "فشل الاستخراج المحلي."
-                )
+                val errorMessage = e.localizedMessage ?: "فشل الاستخراج المحلي."
+                if (inFlightBatchPages.isNotEmpty()) {
+                    val failedEntities = inFlightBatchPages.map { pageNumber ->
+                        ExtractedPageEntity(
+                            jobUri = document.uriString,
+                            pageNumber = pageNumber,
+                            status = ExtractedPageStatus.FAILED.name,
+                            extractedText = "",
+                            isEmptyPage = false
+                        )
+                    }
+                    extractionRepository.savePagesAndRefreshJob(
+                        jobUri = document.uriString,
+                        pages = failedEntities,
+                        statusOverride = ExtractionJobStatus.FAILED,
+                        lastError = errorMessage
+                    )
+                } else {
+                    extractionRepository.markJobStatus(
+                        jobUri = document.uriString,
+                        status = ExtractionJobStatus.FAILED,
+                        lastError = errorMessage
+                    )
+                }
             }
             throw e
         }
