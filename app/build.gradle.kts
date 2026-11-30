@@ -1,3 +1,7 @@
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -96,7 +100,7 @@ val downloadTesseractModels by tasks.registering {
     }
 
     fun gitBlobSha1(file: java.io.File): String {
-      val digest = java.security.MessageDigest.getInstance("SHA-1")
+      val digest = MessageDigest.getInstance("SHA-1")
       digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
       file.inputStream().use { input ->
         val buffer = ByteArray(16 * 1024)
@@ -106,7 +110,7 @@ val downloadTesseractModels by tasks.registering {
           digest.update(buffer, 0, count)
         }
       }
-      return digest.digest().joinToString("") { "%02x".format(it) }
+      return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     tesseractModels.forEach { (fileName, expectedSize, expectedGitSha) ->
@@ -114,11 +118,11 @@ val downloadTesseractModels by tasks.registering {
       if (target.isFile && target.length() == expectedSize && gitBlobSha1(target) == expectedGitSha) {
         logger.lifecycle("Verified bundled OCR model: $fileName")
       } else {
-        val url = java.net.URL(
+        val url = URL(
           "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/$fileName"
         )
         val temporary = tessdataDir.resolve("$fileName.download")
-        val connection = url.openConnection().apply {
+        val connection = (url.openConnection() as HttpURLConnection).apply {
           connectTimeout = 30_000
           readTimeout = 120_000
         }
@@ -144,11 +148,11 @@ val downloadTesseractModels by tasks.registering {
     val expectedLicenseGitSha = "d645695673349e3947e8e5ae42332d0ac3164cd7"
     if (!(licenseTarget.isFile && licenseTarget.length() == expectedLicenseSize &&
           gitBlobSha1(licenseTarget) == expectedLicenseGitSha)) {
-      val licenseUrl = java.net.URL(
+      val licenseUrl = URL(
         "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/LICENSE"
       )
       val temporaryLicense = generatedAssets.resolve("OCR_MODEL_LICENSE.txt.download")
-      val connection = licenseUrl.openConnection().apply {
+      val connection = (licenseUrl.openConnection() as HttpURLConnection).apply {
         connectTimeout = 30_000
         readTimeout = 120_000
       }
