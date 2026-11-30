@@ -120,7 +120,7 @@ val downloadTesseractModels by tasks.registering {
       } else {
         val url = URI(
           "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/$fileName"
-        )
+        ).toURL()
         val temporary = tessdataDir.resolve("$fileName.download")
         val connection = (url.openConnection() as HttpURLConnection).apply {
           connectTimeout = 30_000
@@ -150,7 +150,7 @@ val downloadTesseractModels by tasks.registering {
           gitBlobSha1(licenseTarget) == expectedLicenseGitSha)) {
       val licenseUrl = URI(
         "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/LICENSE"
-      )
+      ).toURL()
       val temporaryLicense = generatedAssets.resolve("OCR_MODEL_LICENSE.txt.download")
       val connection = (licenseUrl.openConnection() as HttpURLConnection).apply {
         connectTimeout = 30_000
