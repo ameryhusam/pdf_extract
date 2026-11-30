@@ -170,7 +170,7 @@ val downloadTesseractModels by tasks.registering {
   }
 }
 
-android.sourceSets.getByName("main").assets.srcDir(tesseractAssetsDir)
+android.sourceSets.getByName("main").assets.directories.add(tesseractAssetsDir.get().asFile)
 tasks.named("preBuild").configure { dependsOn(downloadTesseractModels) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
