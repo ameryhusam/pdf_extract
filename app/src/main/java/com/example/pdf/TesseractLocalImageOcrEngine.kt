@@ -14,7 +14,7 @@ import java.io.IOException
  * Fully on-device OCR using the Arabic and English LSTM models bundled in the APK.
  *
  * Tesseract requires a readable directory containing a child directory named "tessdata".
- * The bundled assets are copied once into the app-private files directory; no runtime
+ * The bundled assets are copied once into the app-private no-backup directory; no runtime
  * network access or external storage permission is required.
  */
 class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
@@ -37,7 +37,7 @@ class TesseractLocalImageOcrEngine : LocalImageOcrEngine {
         }
 
     private fun initialize(context: Context): TessBaseAPI {
-        val dataRoot = File(context.filesDir, "tesseract")
+        val dataRoot = File(context.noBackupFilesDir, "tesseract")
         val tessdataDir = File(dataRoot, "tessdata")
         if (!tessdataDir.exists() && !tessdataDir.mkdirs()) {
             throw IOException("تعذر إنشاء مجلد بيانات OCR المحلي.")
