@@ -187,7 +187,8 @@ class LocalTextExtractorTest {
             )
             throw AssertionError("Expected the simulated OCR failure to escape the batch runner")
         } catch (expected: java.io.IOException) {
-            assertTrue(expected.message!!.contains("Simulated local OCR failure"))
+            assertTrue(expected.cause is java.io.IOException)
+            assertEquals("Simulated local OCR failure", expected.cause!!.message)
         }
 
         assertEquals(listOf(1, 2), extractionRepo.getFailedPageNumbers(doc.uriString))
