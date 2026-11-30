@@ -1,5 +1,5 @@
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.security.MessageDigest
 
 plugins {
@@ -118,7 +118,7 @@ val downloadTesseractModels by tasks.registering {
       if (target.isFile && target.length() == expectedSize && gitBlobSha1(target) == expectedGitSha) {
         logger.lifecycle("Verified bundled OCR model: $fileName")
       } else {
-        val url = URL(
+        val url = URI(
           "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/$fileName"
         )
         val temporary = tessdataDir.resolve("$fileName.download")
@@ -148,7 +148,7 @@ val downloadTesseractModels by tasks.registering {
     val expectedLicenseGitSha = "d645695673349e3947e8e5ae42332d0ac3164cd7"
     if (!(licenseTarget.isFile && licenseTarget.length() == expectedLicenseSize &&
           gitBlobSha1(licenseTarget) == expectedLicenseGitSha)) {
-      val licenseUrl = URL(
+      val licenseUrl = URI(
         "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$tesseractModelCommit/LICENSE"
       )
       val temporaryLicense = generatedAssets.resolve("OCR_MODEL_LICENSE.txt.download")
@@ -170,7 +170,7 @@ val downloadTesseractModels by tasks.registering {
   }
 }
 
-android.sourceSets.getByName("main").assets.directories.add(tesseractAssetsDir.get().asFile)
+android.sourceSets.getByName("main").assets.directories.add(tesseractAssetsDir.get().asFile.absolutePath)
 tasks.named("preBuild").configure { dependsOn(downloadTesseractModels) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
