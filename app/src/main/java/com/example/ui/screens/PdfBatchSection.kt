@@ -246,7 +246,7 @@ fun FullBookBatchCard(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("إعادة الفاشل ($failedPages)")
+                        Text("إعادة المحاولة والمتابعة ($failedPages)")
                     }
                 }
             }
