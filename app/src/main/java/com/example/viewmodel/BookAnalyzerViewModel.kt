@@ -304,13 +304,15 @@ class BookAnalyzerViewModel(
         fullBookBatchJob = viewModelScope.launch {
             _isBatchRunning.value = true
             try {
-                val failedPages = extractionRepo.getFailedPageNumbers(doc.uriString)
-                if (failedPages.isNotEmpty()) {
+                // Resume every page that is not DONE: a failed batch also leaves later
+                // pages pending because processing stops at the first batch error.
+                val remainingPages = extractionRepo.getRemainingPageNumbers(doc.uriString)
+                if (remainingPages.isNotEmpty()) {
                     extractionRepo.markJobStatus(doc.uriString, ExtractionJobStatus.RUNNING, null)
                     runner.executeLocalQueue(
                         context = context,
                         document = doc,
-                        pageQueue = failedPages,
+                        pageQueue = remainingPages,
                         chunkSize = (_deviceBatchProfile.value?.batchSize ?: 3).coerceIn(1, 5),
                         onProgress = { progressUpdate -> _batchProgress.value = progressUpdate }
                     )
