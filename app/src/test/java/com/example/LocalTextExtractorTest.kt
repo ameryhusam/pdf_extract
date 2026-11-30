@@ -156,6 +156,45 @@ class LocalTextExtractorTest {
     }
 
     @Test
+    fun `executeLocalQueue marks the in-flight batch failed so retry can find its pages`() = runTest {
+        val pdfFile = createSamplePdf(includeOutline = false)
+        val doc = LocalPdfDocument(
+            uriString = Uri.fromFile(pdfFile).toString(),
+            displayName = "offline_book_retry.pdf",
+            sizeBytes = pdfFile.length(),
+            pageCount = 2
+        )
+        val extractor = LocalTextExtractor(
+            imageOcrEngine = LocalImageOcrEngine { _, _ ->
+                throw java.io.IOException("Simulated local OCR failure")
+            },
+            pageRenderer = { _, _, _, _ -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888) }
+        )
+        val runner = BookBatchRunner(
+            pdfRepository = LocalPdfRepository(),
+            extractionRepository = extractionRepo,
+            localTextExtractor = extractor
+        )
+
+        extractionRepo.initializeOrResumeJob(doc, PdfAnalysisMode.EXTRACT_TEXT, batchSize = 2)
+        try {
+            runner.executeLocalQueue(
+                context = context,
+                document = doc,
+                pageQueue = listOf(1, 2),
+                chunkSize = 2,
+                onProgress = {}
+            )
+            throw AssertionError("Expected the simulated OCR failure to escape the batch runner")
+        } catch (expected: java.io.IOException) {
+            assertTrue(expected.message!!.contains("Simulated local OCR failure"))
+        }
+
+        assertEquals(listOf(1, 2), extractionRepo.getFailedPageNumbers(doc.uriString))
+        assertEquals(ExtractionJobStatus.FAILED.name, extractionRepo.getJob(doc.uriString)!!.status)
+    }
+
+    @Test
     fun `executeLocalQueue processes pages offline and persists completion in Room`() = runTest {
         val pdfFile = createSamplePdf(includeOutline = false)
         val doc = LocalPdfDocument(
