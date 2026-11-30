@@ -243,7 +243,7 @@ class BookAnalyzerViewModel(
             extractionRepository = extractionRepo,
             localTextExtractor = localTextExtractor
         )
-        val jobBatchSize = 5
+        val jobBatchSize = (_deviceBatchProfile.value?.batchSize ?: 3).coerceIn(1, 5)
 
         _batchErrorMessage.value = null
         fullBookBatchJob?.cancel()
@@ -311,7 +311,7 @@ class BookAnalyzerViewModel(
                         context = context,
                         document = doc,
                         pageQueue = failedPages,
-                        chunkSize = 5,
+                        chunkSize = (_deviceBatchProfile.value?.batchSize ?: 3).coerceIn(1, 5),
                         onProgress = { progressUpdate -> _batchProgress.value = progressUpdate }
                     )
                 }
