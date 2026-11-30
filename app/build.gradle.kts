@@ -90,8 +90,12 @@ val tesseractModelCommit = "65727574dfcd264acbb0c3e07860e4e9e9b22185"
 
 val downloadTesseractModels by tasks.registering {
   val generatedAssets = tesseractAssetsDir.get().asFile
+  inputs.property("tesseractModelCommit", tesseractModelCommit)
+  inputs.property(
+    "tesseractModelChecksums",
+    tesseractModels.joinToString(";") { (name, size, sha) -> "$name:$size:$sha" }
+  )
   outputs.dir(generatedAssets)
-  outputs.upToDateWhen { false }
 
   doLast {
     val tessdataDir = generatedAssets.resolve("tessdata")
