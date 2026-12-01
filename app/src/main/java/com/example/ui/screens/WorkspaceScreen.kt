@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +26,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.rememberAsyncImagePainter
 import com.example.data.local.BookIndexStatus
 import com.example.data.local.BookWorkspaceEntity
 import com.example.data.local.WorkspaceComponentEntity
@@ -74,6 +81,7 @@ import com.example.viewmodel.WorkspaceRegistrationState
 import com.example.viewmodel.WorkspaceViewModel
 import com.example.workspace.BookIdentityInput
 import com.example.workspace.BookMetadataMapper
+import com.example.workspace.PdfBookImageRenderer
 import com.example.workspace.WorkspacePathContract
 import kotlinx.coroutines.launch
 
@@ -87,7 +95,10 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
     val subjects by workspaceViewModel.subjects.collectAsStateWithLifecycle()
     val components by workspaceViewModel.components.collectAsStateWithLifecycle()
     val workspaces by workspaceViewModel.workspaces.collectAsStateWithLifecycle()
+    val searchQuery by workspaceViewModel.searchQuery.collectAsStateWithLifecycle()
     val identityInput by workspaceViewModel.identityInput.collectAsStateWithLifecycle()
+    val allowReplace by workspaceViewModel.allowReplaceExisting.collectAsStateWithLifecycle()
+    val deleteSourceOnSuccess by workspaceViewModel.deleteSourcePdfOnSuccess.collectAsStateWithLifecycle()
     val pickedPdf by workspaceViewModel.pickedPdf.collectAsStateWithLifecycle()
     val pickedPdfError by workspaceViewModel.pickedPdfError.collectAsStateWithLifecycle()
     val registrationState by workspaceViewModel.registrationState.collectAsStateWithLifecycle()
@@ -95,6 +106,18 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
 
     var showAddSubjectDialog by rememberSaveable { mutableStateOf(false) }
     var showAddComponentDialog by rememberSaveable { mutableStateOf(false) }
+
+    val filteredWorkspaces = remember(workspaces, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) workspaces else {
+            workspaces.filter {
+                it.displayTitle.contains(q, ignoreCase = true) ||
+                    it.workspacePath.contains(q, ignoreCase = true) ||
+                    it.subjectKey.contains(q, ignoreCase = true) ||
+                    it.gradeKey.contains(q, ignoreCase = true)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         workspaceViewModel.initializeCatalog(context)
@@ -119,7 +142,7 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("تجهيز مساحة العمل والكتب") },
+                title = { Text("مكتبة الكتب المصورة") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -151,7 +174,7 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                     onRequestAddComponent = { showAddComponentDialog = true }
                 )
 
-                // Stage 1: Independent PDF selection, conversion to images, and Room registration
+                // Stage 1: Independent PDF selection, conversion to PNG images, and Room registration
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -159,7 +182,7 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "تسجيل الكتاب وتحويل صفحاته إلى صور",
@@ -167,10 +190,34 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "يتم التحقق من المصدر وتحويل صفحات PDF إلى صور وحفظ الكتاب في Room بشكل مستقل دون بدء الفهرسة تلقائياً.",
+                            text = "يحوّل صفحة الغلاف إلى cover.png وبقية الصفحات إلى 1.png..N.png ثم يسجل الكتاب في Room دون تشغيل الفهرسة تلقائياً.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = allowReplace,
+                                onCheckedChange = workspaceViewModel::setAllowReplaceExisting,
+                                modifier = Modifier.testTag("allow_replace_checkbox")
+                            )
+                            Text(
+                                text = "استبدال الكتاب إذا كانت نفس الهوية مسجلة مسبقاً",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = deleteSourceOnSuccess,
+                                onCheckedChange = workspaceViewModel::setDeleteSourcePdfOnSuccess,
+                                modifier = Modifier.testTag("delete_source_pdf_checkbox")
+                            )
+                            Text(
+                                text = "حذف ملف PDF الأصلي بعد نجاح التحويل والتسجيل",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -252,8 +299,9 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold
                                             )
+                                            val deleteNote = if (state.sourcePdfDeleted) " • تم حذف ملف PDF المصدر" else ""
                                             Text(
-                                                text = "تم إنشاء cover.png وتحويل ${state.workspace.totalImagePages} صورة صفحة (من ${state.workspace.totalPdfPages} صفحة PDF) — يمكنك فتح العارض لتحديد صور الفهرس.",
+                                                text = "تم إنشاء cover.png و${state.workspace.totalImagePages} صورة صفحة$deleteNote — يمكنك فتح العارض لتحديد الفهرس.",
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
@@ -289,12 +337,25 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                 HorizontalDivider()
 
                 Text(
-                    text = "الكتب المسجلة في مساحة العمل (${workspaces.size})",
+                    text = "الكتب المسجلة (${filteredWorkspaces.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
 
-                if (workspaces.isEmpty()) {
+                if (workspaces.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = workspaceViewModel::setSearchQuery,
+                        label = { Text("بحث في المكتبة (اسم الكتاب أو الرمز أو المسار)") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("workspace_search_input")
+                    )
+                }
+
+                if (filteredWorkspaces.isEmpty()) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -308,13 +369,17 @@ fun WorkspaceScreen(workspaceViewModel: WorkspaceViewModel = viewModel()) {
                         ) {
                             Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "لا توجد كتب مسجلة بعد. املأ بيانات الهوية واختر ملف PDF لتحويل صفحاته وتسجيله.",
+                                text = if (workspaces.isEmpty()) {
+                                    "لا توجد كتب مسجلة بعد. املأ بيانات الهوية واختر ملف PDF لتحويل صفحاته وتسجيله."
+                                } else {
+                                    "لا توجد نتائج مطابقة للبحث."
+                                },
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
                     }
                 } else {
-                    workspaces.forEach { ws ->
+                    filteredWorkspaces.forEach { ws ->
                         RegisteredWorkspaceCard(
                             workspace = ws,
                             onOpen = { workspaceViewModel.openWorkspace(context, ws.workspacePath) },
@@ -397,7 +462,6 @@ private fun BookWorkspaceIdentityCard(
                 )
             }
 
-            // Grade selection
             Text(text = "الصف الدراسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -413,7 +477,6 @@ private fun BookWorkspaceIdentityCard(
                 }
             }
 
-            // Subject selection (from extensible Room catalog)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,7 +505,6 @@ private fun BookWorkspaceIdentityCard(
                 }
             }
 
-            // Optional Component selection (available across ALL subjects, no hardcoded restrictions)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,7 +539,6 @@ private fun BookWorkspaceIdentityCard(
                 }
             }
 
-            // Part & Edition
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -536,7 +597,15 @@ private fun RegisteredWorkspaceCard(
     onOpen: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val context = LocalContext.current
+    val coverFile = remember(workspace.workspacePath) {
+        PdfBookImageRenderer.coverFile(
+            PdfBookImageRenderer.workspaceImagesDirectory(context, workspace.workspacePath)
+        )
+    }
+    val hasCover = remember(coverFile) { coverFile.exists() && coverFile.length() > 8L }
     val isApproved = workspace.indexStatus == BookIndexStatus.APPROVED.name
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -546,13 +615,35 @@ private fun RegisteredWorkspaceCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 64.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (hasCover) {
+                        Image(
+                            painter = rememberAsyncImagePainter(model = coverFile),
+                            contentDescription = "غلاف ${workspace.displayTitle}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Book,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = workspace.displayTitle,

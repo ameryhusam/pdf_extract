@@ -27,7 +27,7 @@ import com.example.viewmodel.BookAnalyzerViewModel
 import com.example.viewmodel.WorkspaceViewModel
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
-    data object Workspace : Screen("workspace", "مساحة العمل", Icons.Default.Bookmarks)
+    data object Workspace : Screen("workspace", "مكتبة الكتب", Icons.Default.Bookmarks)
     data object Pdf : Screen("pdf", "تحليل PDF", Icons.Default.PictureAsPdf)
     data object ImageOcr : Screen("image", "الصور والتشكيل", Icons.Default.Image)
     data object Chat : Screen("chat", "المساعد الذكي", Icons.AutoMirrored.Filled.Chat)
@@ -37,16 +37,16 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
 fun MainScreen() {
     val viewModel: BookAnalyzerViewModel = viewModel()
     val workspaceViewModel: WorkspaceViewModel = viewModel()
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.Pdf) }
+    var currentScreen by remember { mutableStateOf<Screen>(Screen.Workspace) }
 
-    BackHandler(enabled = currentScreen != Screen.Pdf) {
-        currentScreen = Screen.Pdf
+    BackHandler(enabled = currentScreen != Screen.Workspace) {
+        currentScreen = Screen.Workspace
     }
 
     Scaffold(
         bottomBar = {
             NavigationBar {
-                val items = listOf(Screen.Pdf, Screen.Workspace, Screen.ImageOcr, Screen.Chat)
+                val items = listOf(Screen.Workspace, Screen.Pdf, Screen.ImageOcr, Screen.Chat)
                 items.forEach { screen ->
                     NavigationBarItem(
                         icon = { Icon(screen.icon, contentDescription = screen.title) },

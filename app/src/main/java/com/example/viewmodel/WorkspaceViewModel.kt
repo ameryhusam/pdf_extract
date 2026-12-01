@@ -22,7 +22,6 @@ import com.example.workspace.BookIndexLessonDraft
 import com.example.workspace.BookIndexUnitDraft
 import com.example.workspace.PdfBookImageRenderer
 import com.example.workspace.WorkspaceImagesScanResult
-import com.example.workspace.WorkspacePathContract
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +38,7 @@ private const val TAG = "WorkspaceViewModel"
 sealed interface WorkspaceRegistrationState {
     data object Idle : WorkspaceRegistrationState
     data class Converting(val currentPage: Int, val totalPages: Int, val message: String) : WorkspaceRegistrationState
-    data class Registered(val workspace: BookWorkspaceEntity) : WorkspaceRegistrationState
+    data class Registered(val workspace: BookWorkspaceEntity, val sourcePdfDeleted: Boolean = false) : WorkspaceRegistrationState
     data class Error(val message: String) : WorkspaceRegistrationState
 }
 
@@ -49,6 +48,13 @@ sealed interface WorkspaceAiIndexState {
     data class DraftReady(val draft: BookIndexIntakeDraft) : WorkspaceAiIndexState
     data class Approved(val workspacePath: String, val unitsCount: Int, val lessonsCount: Int) : WorkspaceAiIndexState
     data class Error(val message: String) : WorkspaceAiIndexState
+}
+
+sealed interface LessonStudyUiState {
+    data object Idle : LessonStudyUiState
+    data object Loading : LessonStudyUiState
+    data class Ready(val lessonTitle: String, val summary: String) : LessonStudyUiState
+    data class Error(val message: String) : LessonStudyUiState
 }
 
 class WorkspaceViewModel(
@@ -62,6 +68,7 @@ class WorkspaceViewModel(
     private var workspaceDetailJob: Job? = null
     private var registrationJob: Job? = null
     private var aiIndexJob: Job? = null
+    private var lessonStudyJob: Job? = null
 
     private val _subjects = MutableStateFlow<List<WorkspaceSubjectEntity>>(emptyList())
     val subjects: StateFlow<List<WorkspaceSubjectEntity>> = _subjects.asStateFlow()
@@ -71,6 +78,9 @@ class WorkspaceViewModel(
 
     private val _workspaces = MutableStateFlow<List<BookWorkspaceEntity>>(emptyList())
     val workspaces: StateFlow<List<BookWorkspaceEntity>> = _workspaces.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private val _identityInput = MutableStateFlow(
         BookIdentityInput(
@@ -82,6 +92,12 @@ class WorkspaceViewModel(
         )
     )
     val identityInput: StateFlow<BookIdentityInput> = _identityInput.asStateFlow()
+
+    private val _allowReplaceExisting = MutableStateFlow(false)
+    val allowReplaceExisting: StateFlow<Boolean> = _allowReplaceExisting.asStateFlow()
+
+    private val _deleteSourcePdfOnSuccess = MutableStateFlow(false)
+    val deleteSourcePdfOnSuccess: StateFlow<Boolean> = _deleteSourcePdfOnSuccess.asStateFlow()
 
     private val _pickedPdf = MutableStateFlow<LocalPdfDocument?>(null)
     val pickedPdf: StateFlow<LocalPdfDocument?> = _pickedPdf.asStateFlow()
@@ -98,11 +114,9 @@ class WorkspaceViewModel(
     private val _imageScanResult = MutableStateFlow<WorkspaceImagesScanResult?>(null)
     val imageScanResult: StateFlow<WorkspaceImagesScanResult?> = _imageScanResult.asStateFlow()
 
-    // 1-based workspace image number (1..totalImagePages where N.png = PDF page N+1)
     private val _currentViewerImagePage = MutableStateFlow(1)
     val currentViewerImagePage: StateFlow<Int> = _currentViewerImagePage.asStateFlow()
 
-    // Selected 1-based workspace image numbers for AI indexing (cover.png cannot be selected here)
     private val _selectedIndexImagePages = MutableStateFlow<Set<Int>>(emptySet())
     val selectedIndexImagePages: StateFlow<Set<Int>> = _selectedIndexImagePages.asStateFlow()
 
@@ -117,6 +131,9 @@ class WorkspaceViewModel(
 
     private val _selectedLessonTitle = MutableStateFlow<String?>(null)
     val selectedLessonTitle: StateFlow<String?> = _selectedLessonTitle.asStateFlow()
+
+    private val _lessonStudyState = MutableStateFlow<LessonStudyUiState>(LessonStudyUiState.Idle)
+    val lessonStudyState: StateFlow<LessonStudyUiState> = _lessonStudyState.asStateFlow()
 
     private fun repository(context: Context): WorkspaceRepository {
         return injectedWorkspaceRepository
@@ -143,6 +160,18 @@ class WorkspaceViewModel(
                 repo.observeAllWorkspaces().collectLatest { _workspaces.value = it }
             }
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setAllowReplaceExisting(allow: Boolean) {
+        _allowReplaceExisting.value = allow
+    }
+
+    fun setDeleteSourcePdfOnSuccess(delete: Boolean) {
+        _deleteSourcePdfOnSuccess.value = delete
     }
 
     fun updateIdentityInput(transform: (BookIdentityInput) -> BookIdentityInput) {
@@ -191,11 +220,6 @@ class WorkspaceViewModel(
         }
     }
 
-    /**
-     * Stage 1: Independent book registration.
-     * Collects identity metadata, verifies SHA-256, converts PDF to cover.png + 1.png..N.png,
-     * and stores ONLY the book workspace metadata in Room.
-     */
     fun registerPickedBookWorkspace(context: Context) {
         val doc = _pickedPdf.value ?: run {
             _registrationState.value = WorkspaceRegistrationState.Error("يرجى اختيار ملف PDF أولاً.")
@@ -206,11 +230,13 @@ class WorkspaceViewModel(
         registrationJob = viewModelScope.launch {
             _registrationState.value = WorkspaceRegistrationState.Converting(0, doc.pageCount, "جاري التحقق من سلامة الملف وتحويل الصفحات إلى صور PNG...")
             try {
-                val registered = repo.registerBookWorkspace(
+                val outcome = repo.registerBookWorkspaceWithOutcome(
                     context = context,
                     identityInput = _identityInput.value,
                     sourceUri = Uri.parse(doc.uriString),
                     sourceDisplayName = doc.displayName,
+                    allowReplace = _allowReplaceExisting.value,
+                    deleteSourceOnSuccess = _deleteSourcePdfOnSuccess.value,
                     onConversionProgress = { current, total ->
                         _registrationState.value = WorkspaceRegistrationState.Converting(
                             currentPage = current,
@@ -223,7 +249,13 @@ class WorkspaceViewModel(
                         )
                     }
                 )
-                _registrationState.value = WorkspaceRegistrationState.Registered(registered)
+                if (outcome.sourcePdfDeleted) {
+                    _pickedPdf.value = null
+                }
+                _registrationState.value = WorkspaceRegistrationState.Registered(
+                    workspace = outcome.workspace,
+                    sourcePdfDeleted = outcome.sourcePdfDeleted
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -244,6 +276,7 @@ class WorkspaceViewModel(
         _aiIndexState.value = WorkspaceAiIndexState.Idle
         _lessonLinkedPages.value = emptyList()
         _selectedLessonTitle.value = null
+        _lessonStudyState.value = LessonStudyUiState.Idle
         _imageScanResult.value = null
 
         workspaceDetailJob = viewModelScope.launch {
@@ -281,6 +314,7 @@ class WorkspaceViewModel(
     fun closeWorkspace() {
         workspaceDetailJob?.cancel()
         workspaceDetailJob = null
+        lessonStudyJob?.cancel()
         _activeWorkspace.value = null
         _imageScanResult.value = null
         _selectedIndexImagePages.value = emptySet()
@@ -288,6 +322,7 @@ class WorkspaceViewModel(
         _aiIndexState.value = WorkspaceAiIndexState.Idle
         _lessonLinkedPages.value = emptyList()
         _selectedLessonTitle.value = null
+        _lessonStudyState.value = LessonStudyUiState.Idle
     }
 
     fun deleteWorkspace(context: Context, workspacePath: String) {
@@ -305,8 +340,15 @@ class WorkspaceViewModel(
     }
 
     fun toggleIndexImageSelection(imageNumber: Int) {
+        if (imageNumber <= 0) {
+            _aiIndexState.value = WorkspaceAiIndexState.Error("لا يمكن تضمين صورة الغلاف (cover.png) ضمن صفحات الفهرس.")
+            return
+        }
         val total = _activeWorkspace.value?.totalImagePages ?: 0
-        if (imageNumber !in 1..total) return
+        if (imageNumber > total) {
+            _aiIndexState.value = WorkspaceAiIndexState.Error("رقم الصورة ($imageNumber) خارج نطاق الكتاب (1..$total).")
+            return
+        }
         val current = _selectedIndexImagePages.value.toMutableSet()
         if (!current.add(imageNumber)) {
             current.remove(imageNumber)
@@ -314,14 +356,26 @@ class WorkspaceViewModel(
         _selectedIndexImagePages.value = current
     }
 
+    fun selectIndexImageRange(startImage: Int, endImage: Int) {
+        val total = _activeWorkspace.value?.totalImagePages ?: 0
+        if (startImage <= 0 || endImage <= 0) {
+            _aiIndexState.value = WorkspaceAiIndexState.Error("لا يمكن تضمين صورة الغلاف (cover.png) في نطاق الفهرس؛ يبدأ الترقيم من 1.")
+            return
+        }
+        if (startImage > endImage || endImage > total) {
+            _aiIndexState.value = WorkspaceAiIndexState.Error("نطاق الفهرس ($startImage-$endImage) غير صالح لصور الكتاب (1..$total).")
+            return
+        }
+        _selectedIndexImagePages.value = (startImage..endImage).toSet()
+        if (_aiIndexState.value is WorkspaceAiIndexState.Error) {
+            _aiIndexState.value = WorkspaceAiIndexState.Idle
+        }
+    }
+
     fun clearIndexPageSelection() {
         _selectedIndexImagePages.value = emptySet()
     }
 
-    /**
-     * Stage 2 & 3: Independent AI index extraction from selected N.png images ONLY.
-     * Rejects empty selection and never runs deterministic fallback on failure.
-     */
     fun extractIndexWithAi(context: Context) {
         val workspace = _activeWorkspace.value ?: run {
             _aiIndexState.value = WorkspaceAiIndexState.Error("افتح كتاباً مسجلاً أولاً.")
@@ -492,7 +546,39 @@ class WorkspaceViewModel(
     fun inspectLessonPages(context: Context, lessonId: String, lessonTitle: String) {
         viewModelScope.launch {
             _selectedLessonTitle.value = lessonTitle
-            _lessonLinkedPages.value = repository(context).getLessonPageLinks(lessonId)
+            _lessonStudyState.value = LessonStudyUiState.Idle
+            val links = repository(context).getLessonPageLinks(lessonId)
+            _lessonLinkedPages.value = links
+            links.firstOrNull()?.let { setViewerImagePage(it.imageNumber) }
+        }
+    }
+
+    fun summarizeSelectedLesson() {
+        val ws = _activeWorkspace.value ?: return
+        val lessonTitle = _selectedLessonTitle.value ?: return
+        val links = _lessonLinkedPages.value
+        if (links.isEmpty()) {
+            _lessonStudyState.value = LessonStudyUiState.Error("اختر درساً مرتبطاً بصور أولاً.")
+            return
+        }
+        lessonStudyJob?.cancel()
+        lessonStudyJob = viewModelScope.launch {
+            _lessonStudyState.value = LessonStudyUiState.Loading
+            try {
+                val summary = aiIndexService.summarizeLessonFromLinkedImages(
+                    bookTitle = ws.displayTitle,
+                    lessonTitle = lessonTitle,
+                    links = links
+                )
+                _lessonStudyState.value = LessonStudyUiState.Ready(lessonTitle, summary)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Lesson study summary failed", e)
+                _lessonStudyState.value = LessonStudyUiState.Error(
+                    e.localizedMessage ?: "تعذر تلخيص الدرس من الصور."
+                )
+            }
         }
     }
 }

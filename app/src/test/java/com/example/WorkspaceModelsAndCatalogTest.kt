@@ -174,5 +174,21 @@ class WorkspaceModelsAndCatalogTest {
             )
         )
         assertFalse(invalidPrintedRange.isValidForApproval())
+
+        val coverInIndex = validDraft.copy(selectedIndexImagePages = listOf(0, 1))
+        assertFalse(coverInIndex.isValidForApproval())
+        assertTrue(coverInIndex.validationErrors().any { it.contains("cover.png") })
+
+        val coverInLesson = validDraft.copy(
+            units = listOf(
+                BookIndexUnitDraft(
+                    id = "u1",
+                    title = "الوحدة الأولى",
+                    lessons = listOf(BookIndexLessonDraft("l1", "درس", 0, 3))
+                )
+            )
+        )
+        assertFalse(coverInLesson.isValidForApproval())
+        assertTrue(coverInLesson.validationErrors().any { it.contains("cover.png") })
     }
 }

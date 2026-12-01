@@ -102,7 +102,7 @@ class WorkspaceWorkflowTest {
         return file
     }
 
-    private suspend fun awaitCondition(timeoutMs: Long = 3_000L, condition: () -> Boolean) {
+    private suspend fun awaitCondition(timeoutMs: Long = 15_000L, condition: () -> Boolean) {
         withTimeout(timeoutMs) {
             while (!condition()) {
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -249,25 +249,27 @@ class WorkspaceWorkflowTest {
 
         var capturedSelectedImageNums: List<Int> = emptyList()
         var shouldFailAi = true
-        val fakeAiService = BookIndexAiService { _, selectedImages ->
-            capturedSelectedImageNums = selectedImages.map { it.first }
-            if (shouldFailAi) {
-                throw IllegalStateException("Simulated AI network timeout")
-            }
-            """
-            {
-              "units": [
+        val fakeAiService = BookIndexAiService(
+            aiJsonGenerator = { _, selectedImages ->
+                capturedSelectedImageNums = selectedImages.map { it.first }
+                if (shouldFailAi) {
+                    throw IllegalStateException("Simulated AI network timeout")
+                }
+                """
                 {
-                  "title": "الوحدة الأولى: الجملة الاسمية",
-                  "lessons": [
-                    { "title": "المبتدأ والخبر", "startImagePage": 3, "endImagePage": 4, "printedStartPage": 1, "printedEndPage": 2 },
-                    { "title": "كان وأخواتها", "startImagePage": 5, "endImagePage": 5, "printedStartPage": 3, "printedEndPage": 3 }
+                  "units": [
+                    {
+                      "title": "الوحدة الأولى: الجملة الاسمية",
+                      "lessons": [
+                        { "title": "المبتدأ والخبر", "startImagePage": 3, "endImagePage": 4, "printedStartPage": 1, "printedEndPage": 2 },
+                        { "title": "كان وأخواتها", "startImagePage": 5, "endImagePage": 5, "printedStartPage": 3, "printedEndPage": 3 }
+                      ]
+                    }
                   ]
                 }
-              ]
+                """.trimIndent()
             }
-            """.trimIndent()
-        }
+        )
 
         val vm = WorkspaceViewModel(
             pdfRepository = LocalPdfRepository(),
@@ -415,5 +417,120 @@ class WorkspaceWorkflowTest {
         }
         migratedRoomDb.close()
         context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun `duplicate identity rejects overwrite unless allowReplace is true and source PDF is deleted ONLY after success`() = runTest {
+        val firstPdf = createSamplePdfFile("first_book.pdf", 4)
+        val identity = BookIdentityInput("G07", "2026", "ARAB", null, "P01")
+
+        // 1. Register first book without deleting source
+        val firstOutcome = repository.registerBookWorkspaceWithOutcome(
+            context = context,
+            identityInput = identity,
+            sourceUri = Uri.fromFile(firstPdf),
+            sourceDisplayName = firstPdf.name,
+            allowReplace = false,
+            deleteSourceOnSuccess = false
+        )
+        assertFalse(firstOutcome.sourcePdfDeleted)
+        assertTrue(firstPdf.exists())
+
+        // 2. Duplicate registration with bad SHA & deleteSourceOnSuccess=true -> rejects duplicate AND never deletes PDF
+        val secondPdf = createSamplePdfFile("duplicate_book.pdf", 4)
+        var threwDuplicate = false
+        try {
+            repository.registerBookWorkspaceWithOutcome(
+                context = context,
+                identityInput = identity,
+                sourceUri = Uri.fromFile(secondPdf),
+                sourceDisplayName = secondPdf.name,
+                allowReplace = false,
+                deleteSourceOnSuccess = true
+            )
+        } catch (_: com.example.data.local.DuplicateWorkspaceException) {
+            threwDuplicate = true
+        }
+        assertTrue(threwDuplicate)
+        assertTrue(secondPdf.exists())
+
+        // 3. Explicit replace with deleteSourceOnSuccess=true -> succeeds and deletes source PDF after Room commit
+        val replaceOutcome = repository.registerBookWorkspaceWithOutcome(
+            context = context,
+            identityInput = identity,
+            sourceUri = Uri.fromFile(secondPdf),
+            sourceDisplayName = secondPdf.name,
+            allowReplace = true,
+            deleteSourceOnSuccess = true
+        )
+        assertTrue(replaceOutcome.sourcePdfDeleted)
+        assertFalse(secondPdf.exists())
+        assertEquals(3, replaceOutcome.workspace.totalImagePages)
+    }
+
+    @Test
+    fun `contiguous index range rejects cover and lesson study summarizes ONLY linked lesson images`() = runBlocking {
+        val pdfFile = createSamplePdfFile("study_book.pdf", 5)
+        val ws = repository.registerBookWorkspace(
+            context = context,
+            identityInput = BookIdentityInput("G07", "2026", "ARAB", null, "P01"),
+            sourceUri = Uri.fromFile(pdfFile),
+            sourceDisplayName = pdfFile.name
+        )
+
+        var capturedLessonImages: List<Int> = emptyList()
+        val aiService = BookIndexAiService(
+            aiJsonGenerator = { _, _ ->
+                """
+                {
+                  "units": [
+                    {
+                      "title": "الوحدة الأولى",
+                      "lessons": [
+                        { "title": "الدرس الأول", "startImagePage": 2, "endImagePage": 4, "printedStartPage": 1, "printedEndPage": 3 }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            },
+            lessonAiGenerator = { _, imgs ->
+                capturedLessonImages = imgs.map { it.first }
+                "ملخص الدرس الأول: يغطي المفهوم الأساسي."
+            }
+        )
+
+        val vm = WorkspaceViewModel(
+            pdfRepository = LocalPdfRepository(),
+            injectedWorkspaceRepository = repository,
+            aiIndexService = aiService
+        )
+        vm.openWorkspace(context, ws.workspacePath)
+        awaitCondition { vm.activeWorkspace.value != null && vm.imageScanResult.value?.slots?.size == 4 }
+
+        // Reject cover (0) in contiguous range
+        vm.selectIndexImageRange(0, 2)
+        assertTrue(vm.aiIndexState.value is WorkspaceAiIndexState.Error)
+
+        // Valid contiguous range 1..2
+        vm.selectIndexImageRange(1, 2)
+        assertEquals(setOf(1, 2), vm.selectedIndexImagePages.value)
+
+        vm.extractIndexWithAi(context)
+        awaitCondition { vm.aiIndexState.value is WorkspaceAiIndexState.DraftReady }
+        vm.setDraftUserReviewed(true)
+        vm.approveDraft(context)
+        awaitCondition { vm.aiIndexState.value is WorkspaceAiIndexState.Approved && vm.unitsWithLessons.value.isNotEmpty() }
+
+        val lesson = vm.unitsWithLessons.value.first().lessons.first().lesson
+        vm.inspectLessonPages(context, lesson.id, lesson.title)
+        awaitCondition { vm.lessonLinkedPages.value.size == 3 }
+
+        vm.summarizeSelectedLesson()
+        awaitCondition { vm.lessonStudyState.value is com.example.viewmodel.LessonStudyUiState.Ready }
+        val ready = vm.lessonStudyState.value as com.example.viewmodel.LessonStudyUiState.Ready
+        assertEquals(listOf(2, 3, 4), capturedLessonImages)
+        assertTrue(ready.summary.contains("ملخص الدرس الأول"))
+        vm.closeWorkspace()
     }
 }

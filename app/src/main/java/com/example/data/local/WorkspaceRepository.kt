@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import com.example.workspace.BookIdentityInput
 import com.example.workspace.BookIndexIntakeDraft
 import com.example.workspace.BookMetadataMapper
@@ -10,7 +11,16 @@ import com.example.workspace.PdfBookImageRenderer
 import com.example.workspace.WorkspaceImagesScanResult
 import com.example.workspace.WorkspacePathContract
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import java.io.IOException
+
+class DuplicateWorkspaceException(val workspacePath: String) :
+    IllegalStateException("يوجد كتاب مسجل مسبقاً بهذه الهوية ($workspacePath). فعّل خيار الاستبدال أو احذف النسخة السابقة أولاً.")
+
+data class WorkspaceRegistrationOutcome(
+    val workspace: BookWorkspaceEntity,
+    val sourcePdfDeleted: Boolean
+)
 
 class WorkspaceRepository(
     private val dao: WorkspaceDao,
@@ -93,17 +103,19 @@ class WorkspaceRepository(
 
     /**
      * Stage 1: Independent book registration.
-     * Validates identity against Room catalog, verifies source PDF SHA-256,
-     * renders cover.png (PDF page 1) + 1.png..N.png (PDF pages 2..M) into images/,
-     * and stores ONLY the book metadata row in Room (no per-page or cover rows).
+     * Prevents silent duplicate identity overwrite, validates identity against Room catalog,
+     * verifies source PDF SHA-256, renders cover.png + 1.png..N.png into images/, verifies image integrity,
+     * commits book metadata to Room, and optionally deletes the source PDF ONLY after full success.
      */
-    suspend fun registerBookWorkspace(
+    suspend fun registerBookWorkspaceWithOutcome(
         context: Context,
         identityInput: BookIdentityInput,
         sourceUri: Uri,
         sourceDisplayName: String,
+        allowReplace: Boolean = false,
+        deleteSourceOnSuccess: Boolean = false,
         onConversionProgress: (currentPdfPage: Int, totalPdfPages: Int) -> Unit = { _, _ -> }
-    ): BookWorkspaceEntity {
+    ): WorkspaceRegistrationOutcome {
         ensureCatalogSeeded()
 
         val norm = identityInput.normalized()
@@ -120,6 +132,10 @@ class WorkspaceRepository(
         }
 
         val workspacePath = WorkspacePathContract.buildPath(norm)
+        if (!allowReplace && dao.getWorkspace(workspacePath) != null) {
+            throw DuplicateWorkspaceException(workspacePath)
+        }
+
         val conversionResult = imageRenderer.verifyAndConvertPdfToImages(
             context = context,
             uri = sourceUri,
@@ -153,7 +169,42 @@ class WorkspaceRepository(
         )
 
         dao.upsertWorkspace(workspace)
-        return workspace
+
+        val deleted = if (deleteSourceOnSuccess) {
+            tryDeleteSourcePdf(context, sourceUri)
+        } else {
+            false
+        }
+        return WorkspaceRegistrationOutcome(workspace = workspace, sourcePdfDeleted = deleted)
+    }
+
+    suspend fun registerBookWorkspace(
+        context: Context,
+        identityInput: BookIdentityInput,
+        sourceUri: Uri,
+        sourceDisplayName: String,
+        allowReplace: Boolean = false,
+        deleteSourceOnSuccess: Boolean = false,
+        onConversionProgress: (currentPdfPage: Int, totalPdfPages: Int) -> Unit = { _, _ -> }
+    ): BookWorkspaceEntity {
+        return registerBookWorkspaceWithOutcome(
+            context = context,
+            identityInput = identityInput,
+            sourceUri = sourceUri,
+            sourceDisplayName = sourceDisplayName,
+            allowReplace = allowReplace,
+            deleteSourceOnSuccess = deleteSourceOnSuccess,
+            onConversionProgress = onConversionProgress
+        ).workspace
+    }
+
+    private fun tryDeleteSourcePdf(context: Context, sourceUri: Uri): Boolean {
+        return runCatching {
+            when (sourceUri.scheme) {
+                "file" -> sourceUri.path?.let { File(it).delete() } ?: false
+                else -> DocumentFile.fromSingleUri(context, sourceUri)?.delete() ?: false
+            }
+        }.getOrDefault(false)
     }
 
     /**

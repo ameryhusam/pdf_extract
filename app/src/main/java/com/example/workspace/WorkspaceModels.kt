@@ -217,6 +217,8 @@ data class BookIndexIntakeDraft(
         val errors = mutableListOf<String>()
         if (selectedIndexImagePages.isEmpty()) {
             errors.add("يجب اختيار صورة فهرس واحدة على الأقل.")
+        } else if (selectedIndexImagePages.any { it <= 0 }) {
+            errors.add("لا يمكن تضمين صورة الغلاف (cover.png) ضمن صفحات الفهرس؛ يبدأ الترقيم من الصورة 1.")
         }
         if (totalImagePages <= 0) {
             errors.add("لا توجد صور صفحات محتوى (1.png..N.png) في مساحة الكتاب.")
@@ -237,7 +239,9 @@ data class BookIndexIntakeDraft(
                 if (lesson.title.isBlank()) {
                     errors.add("عنوان الدرس رقم ${lessonIdx + 1} في «$unitLabel» فارغ.")
                 }
-                if (lesson.startImagePage < 1 || lesson.endImagePage > totalImagePages || lesson.startImagePage > lesson.endImagePage) {
+                if (lesson.startImagePage <= 0 || lesson.endImagePage <= 0) {
+                    errors.add("لا يمكن تضمين الغلاف (cover.png) في نطاق صور «$lessonLabel»؛ يبدأ الترقيم من 1.")
+                } else if (lesson.startImagePage > totalImagePages || lesson.endImagePage > totalImagePages || lesson.startImagePage > lesson.endImagePage) {
                     errors.add(
                         "نطاق صور «$lessonLabel» (${lesson.startImagePage}-${lesson.endImagePage}) خارج تسلسل صور الكتاب (1..$totalImagePages)."
                     )

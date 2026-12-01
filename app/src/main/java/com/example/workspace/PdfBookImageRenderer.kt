@@ -133,6 +133,17 @@ class PdfBookImageRenderer(
             }
 
             val totalImagePages = (totalPdfPages - 1).coerceAtLeast(0)
+            val verificationScan = scanWorkspaceImages(finalImagesDir, totalImagePages)
+            if (verificationScan.coverStatus != PageImageIntegrityStatus.VALID ||
+                verificationScan.hasSequenceGaps ||
+                verificationScan.corruptedImageNumbers.isNotEmpty()
+            ) {
+                finalImagesDir.deleteRecursively()
+                throw IOException(
+                    "فشل التحقق من اكتمال وسلامة الصور المحولة (حالة الغلاف: ${verificationScan.coverStatus}، فجوات: ${verificationScan.missingImageNumbers}، تالف: ${verificationScan.corruptedImageNumbers})."
+                )
+            }
+
             RenderedWorkspaceImagesResult(
                 sourceSha256 = actualSha256,
                 totalPdfPages = totalPdfPages,

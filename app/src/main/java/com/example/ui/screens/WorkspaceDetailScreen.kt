@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -51,6 +54,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +69,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.example.data.local.BookIndexStatus
 import com.example.data.local.BookLessonPageLinkEntity
 import com.example.data.local.UnitWithLessons
+import com.example.viewmodel.LessonStudyUiState
 import com.example.viewmodel.WorkspaceAiIndexState
 import com.example.viewmodel.WorkspaceViewModel
 import com.example.workspace.BookIndexIntakeDraft
@@ -86,6 +93,10 @@ fun WorkspaceDetailScreen(
     val aiIndexState by viewModel.aiIndexState.collectAsStateWithLifecycle()
     val lessonLinkedPages by viewModel.lessonLinkedPages.collectAsStateWithLifecycle()
     val selectedLessonTitle by viewModel.selectedLessonTitle.collectAsStateWithLifecycle()
+    val lessonStudyState by viewModel.lessonStudyState.collectAsStateWithLifecycle()
+
+    var rangeStartText by remember { mutableStateOf("1") }
+    var rangeEndText by remember { mutableStateOf("2") }
 
     val currentWorkspace = workspace ?: return
     val slots = scanResult?.slots.orEmpty()
@@ -144,12 +155,10 @@ fun WorkspaceDetailScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Independent Cover Preview Card (cover.png is outside 1..N sequence)
                 if (scanResult != null) {
                     CoverPreviewCard(scanResult = scanResult!!)
                 }
 
-                // Sequence Gap Banner if any intermediate image (k.png) is missing
                 if (scanResult?.hasSequenceGaps == true) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -172,7 +181,6 @@ fun WorkspaceDetailScreen(
                     }
                 }
 
-                // Page Image Viewer (1.png..N.png) + Index Page Multi-Selector
                 PageImageViewerCard(
                     slots = slots,
                     currentImageNum = currentImageNum,
@@ -199,12 +207,48 @@ fun WorkspaceDetailScreen(
                         )
                         Text(
                             text = if (selectedIndexImages.isEmpty()) {
-                                "لم تحدد أي صورة فهرس بعد. استعرض صور 1.png..N.png أعلاه وحدد صور الفهرس ثم أرسلها للذكاء الاصطناعي."
+                                "حدد صور الفهرس من العارض أعلاه أو أدخل نطاقاً متصلاً (بدءاً من الصورة 1، دون الغلاف) ثم أرسله للذكاء الاصطناعي."
                             } else {
                                 "صور الفهرس المحددة للإرسال فقط: ${selectedIndexImages.sorted().joinToString("، ") { "$it.png" }}"
                             },
                             style = MaterialTheme.typography.bodySmall
                         )
+
+                        // Quick contiguous range selector
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = rangeStartText,
+                                onValueChange = { rangeStartText = it },
+                                label = { Text("من صورة") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("index_range_start_input")
+                            )
+                            OutlinedTextField(
+                                value = rangeEndText,
+                                onValueChange = { rangeEndText = it },
+                                label = { Text("إلى صورة") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("index_range_end_input")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val s = rangeStartText.trim().toIntOrNull() ?: 0
+                                    val e = rangeEndText.trim().toIntOrNull() ?: 0
+                                    viewModel.selectIndexImageRange(s, e)
+                                },
+                                modifier = Modifier.testTag("apply_index_range_button")
+                            ) {
+                                Text("تحديد النطاق")
+                            }
+                        }
 
                         if (selectedIndexImages.isNotEmpty()) {
                             Row(
@@ -295,7 +339,6 @@ fun WorkspaceDetailScreen(
                     }
                 }
 
-                // Editable AI Draft Review & Approval Section
                 if (aiIndexState is WorkspaceAiIndexState.DraftReady) {
                     val draft = (aiIndexState as WorkspaceAiIndexState.DraftReady).draft
                     BookIndexDraftEditorCard(
@@ -311,16 +354,17 @@ fun WorkspaceDetailScreen(
                     )
                 }
 
-                // Approved Units, Lessons & Linked Page Images
                 if (unitsWithLessons.isNotEmpty() || currentWorkspace.indexStatus == BookIndexStatus.APPROVED.name) {
                     ApprovedUnitsAndLinksCard(
                         units = unitsWithLessons,
                         selectedLessonTitle = selectedLessonTitle,
                         lessonLinkedPages = lessonLinkedPages,
+                        lessonStudyState = lessonStudyState,
                         onSelectLesson = { lessonId, title ->
                             viewModel.inspectLessonPages(context, lessonId, title)
                         },
-                        onJumpToImage = viewModel::setViewerImagePage
+                        onJumpToImage = viewModel::setViewerImagePage,
+                        onSummarizeLesson = viewModel::summarizeSelectedLesson
                     )
                 }
             }
@@ -481,7 +525,6 @@ private fun PageImageViewerCard(
                 }
             }
 
-            // Index page selection checkbox (only for 1..N content images, never cover.png)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -498,13 +541,11 @@ private fun PageImageViewerCard(
                 )
             }
 
-            // Quick image strip
             if (slots.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    slots.forEach { slot ->
+                    items(slots, key = { it.imageNumber }) { slot ->
                         val isIndex = slot.imageNumber in selectedIndexImages
                         val label = when {
                             slot.status == PageImageIntegrityStatus.MISSING -> "! ${slot.imageNumber}"
@@ -749,8 +790,10 @@ private fun ApprovedUnitsAndLinksCard(
     units: List<UnitWithLessons>,
     selectedLessonTitle: String?,
     lessonLinkedPages: List<BookLessonPageLinkEntity>,
+    lessonStudyState: LessonStudyUiState,
     onSelectLesson: (lessonId: String, title: String) -> Unit,
-    onJumpToImage: (Int) -> Unit
+    onJumpToImage: (Int) -> Unit,
+    onSummarizeLesson: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -816,6 +859,47 @@ private fun ApprovedUnitsAndLinksCard(
                             label = { Text("${File(link.imagePath).name} (PDF ${link.sourcePdfPageNumber})") }
                         )
                     }
+                }
+
+                Button(
+                    onClick = onSummarizeLesson,
+                    enabled = lessonStudyState !is LessonStudyUiState.Loading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("summarize_lesson_button")
+                ) {
+                    Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("تلخيص وشرح الدرس من الصور بالذكاء الاصطناعي")
+                }
+
+                when (lessonStudyState) {
+                    is LessonStudyUiState.Loading -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    is LessonStudyUiState.Ready -> {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("lesson_study_summary_card")
+                        ) {
+                            Text(
+                                text = lessonStudyState.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    is LessonStudyUiState.Error -> {
+                        Text(
+                            text = lessonStudyState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    LessonStudyUiState.Idle -> Unit
                 }
             }
         }

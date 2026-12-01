@@ -151,20 +151,23 @@ class WorkspaceScreenTest {
             )
         }
 
-        val aiService = BookIndexAiService { _, _ ->
-            """
-            {
-              "units": [
+        val aiService = BookIndexAiService(
+            aiJsonGenerator = { _, _ ->
+                """
                 {
-                  "title": "الوحدة الأولى",
-                  "lessons": [
-                    { "title": "الدرس الأول", "startImagePage": 3, "endImagePage": 4, "printedStartPage": 1, "printedEndPage": 2 }
+                  "units": [
+                    {
+                      "title": "الوحدة الأولى",
+                      "lessons": [
+                        { "title": "الدرس الأول", "startImagePage": 3, "endImagePage": 4, "printedStartPage": 1, "printedEndPage": 2 }
+                      ]
+                    }
                   ]
                 }
-              ]
-            }
-            """.trimIndent()
-        }
+                """.trimIndent()
+            },
+            lessonAiGenerator = { _, _ -> "ملخص الدرس الأول من الصور المرتبطة" }
+        )
 
         val vm = createVm(aiService)
 
@@ -214,5 +217,16 @@ class WorkspaceScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithTag("workspace_approved_units_card").performScrollTo().assertExists()
+
+        val lessonId = vm.unitsWithLessons.value.first().lessons.first().lesson.id
+        composeTestRule.onNodeWithTag("approved_lesson_$lessonId").performScrollTo().performClick()
+        composeTestRule.waitUntil(3_000) {
+            composeTestRule.onAllNodesWithTag("summarize_lesson_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("summarize_lesson_button").performScrollTo().performClick()
+        composeTestRule.waitUntil(3_000) {
+            composeTestRule.onAllNodesWithTag("lesson_study_summary_card").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("lesson_study_summary_card").performScrollTo().assertExists()
     }
 }
